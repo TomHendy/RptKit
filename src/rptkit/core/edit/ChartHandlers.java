@@ -39,6 +39,8 @@ public final class ChartHandlers {
 		byte[] def0; // record 289 as it was
 		final Map<String, String> designer = new LinkedHashMap<>(); // asked: key -> value (valid or not)
 		List<String[]> aliases;
+		List<ChartView.Highlight> highlights;
+		boolean regrouped;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -287,8 +289,8 @@ public final class ChartHandlers {
 			boolean known = false;
 			for (String d : ChartView.DESIGNER_KEYS) if (d.equals(k)) known = true;
 			if (!known) throw new EditError(e.label() + ": no designer setting " + k + " (" + String.join(", ", ChartView.DESIGNER_KEYS) + ")");
-			if (k.equals("Highlights")) throw new EditError(e.label() + ": Highlights: not possible in RptKit (use the Crystal Reports designer)");
 		}
+		List<ChartView.Highlight> highlights = values.containsKey("Highlights") ? highlights(e, c, values.get("Highlights")) : null;
 		Rec d = c.rec.find(289);
 		if (d == null) throw new EditError(e.label() + ": the chart has no designer record");
 		Touched tc = touch(e, c);
@@ -307,6 +309,13 @@ public final class ChartHandlers {
 				tc.aliases = pairs;
 				continue;
 			}
+			if (k.equals("Highlights")) {
+				byte[] nb = ChartView.withHighlights(ChartView.def(b), highlights);
+				if (nb == null) throw new EditError(e.label() + ": Highlights: the chart's highlight list is in a form RptKit does not read (use the Crystal Reports designer)");
+				b = nb;
+				tc.highlights = highlights;
+				continue;
+			}
 			String s = text(v);
 			tc.designer.put(k, s);
 			ChartView.Def def = ChartView.def(b);
@@ -322,6 +331,48 @@ public final class ChartHandlers {
 		d.src.setBody(b);
 		if (tf != null && !java.util.Arrays.equals(tBefore, tf.toBytes())) writeTemplate(c, tf.toBytes());
 		e.change(e.label() + ": set " + String.join(", ", keys));
+	}
+
+	static final List<String> HIGHLIGHT_KEYS = java.util.Arrays.asList("Field", "Condition", "Value", "Color");
+
+	/** The highlights asked for: each {"Field", "Value", "Color"}, on a text field the chart is on change of. */
+	static List<ChartView.Highlight> highlights(Edit e, Charts.Chart c, Object v) throws EditError {
+		String pre = e.label() + ": Highlights";
+		if (!(v instanceof List)) throw new EditError(pre + ": a list of {\"Field\", \"Value\", \"Color\"}");
+		List<String> on = rptkit.core.ChartInspect.conditionNames(c.scope, c);
+		List<ChartView.Highlight> out = new ArrayList<>();
+		for (Object o : (List<?>) v) {
+			if (!(o instanceof Map)) throw new EditError(pre + ": each is {\"Field\", \"Value\", \"Color\"}");
+			Map<?, ?> m = (Map<?, ?>) o;
+			for (Object key : m.keySet())
+				if (!HIGHLIGHT_KEYS.contains(String.valueOf(key))) throw new EditError(pre + ": no setting " + key + " (" + String.join(", ", HIGHLIGHT_KEYS) + ")");
+			Object f = m.get("Field"), val = m.get("Value"), cond = m.get("Condition");
+			if (f == null || val == null || m.get("Color") == null) throw new EditError(pre + ": each takes Field, Value and Color");
+			if (cond != null && !"equalTo".equals(cond))
+				throw new EditError(pre + ": Condition " + text(cond) + ": only equalTo is possible in RptKit (use the Crystal Reports designer)");
+			NewObjects.FieldRef r = NewObjects.field(e, c.scope, text(f));
+			if (r == null) throw new EditError(pre + ": no field " + text(f));
+			boolean onChart = false;
+			for (String n : on) if (n.equalsIgnoreCase(r.ref)) onChart = true;
+			if (!onChart) {
+				List<String> forms = new ArrayList<>();
+				for (String n : on) forms.add("{" + n + "}");
+				throw new EditError(pre + ": " + text(f) + " is not a field the chart is on change of (" + (forms.isEmpty() ? "it has none" : String.join(", ", forms)) + ")");
+			}
+			if (r.kind != 0 && r.kind != 1)
+				throw new EditError(pre + ": " + text(f) + ": only a database field or formula is possible in RptKit (use the Crystal Reports designer)");
+			if (r.valueType != 11)
+				throw new EditError(pre + ": " + text(f) + ": only a text field is possible in RptKit (use the Crystal Reports designer)");
+			ChartView.Highlight x = new ChartView.Highlight();
+			x.value = text(val);
+			int ref = Val.color(new Path("Color"), m.get("Color"));
+			x.rgb = (ref & 0xff) << 16 | (ref & 0xff00) | (ref >> 16 & 0xff);
+			x.field = r.ref;
+			x.kind = r.kind;
+			x.index = r.index;
+			out.add(x);
+		}
+		return out;
 	}
 
 	// ------------------------------------------------------------------------------------------------ object:
@@ -349,6 +400,10 @@ public final class ChartHandlers {
 
 		@Override public void set(Edit e, rptkit.core.model.Report.Obj o, Path p, Object v) throws EditError {
 			String path = p.size() == 2 && p.key(0) == null && p.key(1) == null ? p.name(0) + "." + p.name(1) : null;
+			if ("ChartDefinition.ConditionFields".equals(path) || "ChartDefinition.DataFields".equals(path)) {
+				ChartRegroup.set(e, o, path.endsWith("ConditionFields"), v);
+				return;
+			}
 			boolean cond = p.isCondition() && (p.starts("Format", "ConditionFormulas") || p.starts("Border", "ConditionFormulas"));
 			boolean ok = cond;
 			if (path != null) for (String x : OK) if (x.equals(path)) ok = true;
@@ -454,6 +509,24 @@ public final class ChartHandlers {
 					if (!old.equals(v)) changes.add(t.label + ": " + k + " " + old + " -> " + v);
 				}
 				if (t.aliases != null) for (String[] p : t.aliases) changes.add(t.label + ": alias " + p[0] + " = " + p[1]);
+				if (t.highlights != null) {
+					if (t.highlights.isEmpty()) changes.add(t.label + ": no highlights");
+					for (ChartView.Highlight x : t.highlights)
+						changes.add(t.label + ": highlight " + x.fieldForm() + " = \"" + x.value + "\": " + x.color());
+				}
+			}
+			if (t.regrouped) {
+				Rec d = c.rec.find(289);
+				List<ChartView.Highlight> hs = d == null ? null : ChartView.readHighlights(ChartView.def(d.body));
+				List<String> on = rptkit.core.ChartInspect.conditionNames(scope, c);
+				int off = 0;
+				if (hs != null) for (ChartView.Highlight h : hs) {
+					boolean found = false;
+					for (String n : on) if (n.equalsIgnoreCase(h.field)) found = true;
+					if (!found) off++;
+				}
+				if (off > 0) warnings.add(t.label + ": " + off + " highlight(s) are on a field the chart is no longer on change of, and color nothing: "
+						+ "set Highlights again on designer:" + t.name);
 			}
 			// template records
 			byte[] now = c.templateBytes();

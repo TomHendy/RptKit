@@ -519,43 +519,136 @@ public final class ChartView {
 	}
 
 	/**
-	 * Colour highlights: after the aliases, 10 bytes, a u32 count, then per item 23 bytes (the condition and value type
-	 * among them: only "equal to" on a string is known, d0bf ... d158 ... d157), the value, the second value (s32
-	 * strings), 4 colour bytes, the field (formula form without braces) and 6 bytes.
+	 * One color highlight of the Chart Expert. The list follows the aliases: an s32 count, then one record 191 per
+	 * highlight. Its body is a u8 condition (0 is "is equal to"), a record 344 holding an empty record 343 and the value
+	 * (an s32 string), two zero bytes, the color (a COLORREF, big-endian), two zero bytes, the field (its stored name, an
+	 * s32 string), and the field reference's u8 kind, s16 index and two zero bytes. The designer masks the three records
+	 * and gives them a schema word (flags f8 and f9); the Java runtime writes them plain (d0 and d1).
 	 */
-	static List<Object> highlights(Def d) {
-		List<Object> out = new ArrayList<>();
-		int q = aliasAt(d);
-		if (q < 0) return out;
-		int n = s32(d.b, q);
-		q += 4;
-		for (int k = 0; k < 2 * n; k++) q = str(d.b, q, new String[1]);
-		q += 10;
+	public static final class Highlight {
+		public int condition;
+		public String value;
+		public int rgb;
+		public String field;
+		public int kind, index;
+
+		public String fieldForm() { return "{" + field + "}"; }
+
+		public String color() { return String.format("#%06X", rgb); }
+
+		public String conditionName() { return condition == 0 ? "equalTo" : "condition " + condition; }
+	}
+
+	/** The color highlights, or null when the list does not read as one. */
+	public static List<Highlight> readHighlights(Def d) {
+		int q = highlightsAt(d);
+		if (q < 0) return null;
 		int h = s32(d.b, q);
 		q += 4;
-		for (int k = 0; k < h && q + 23 <= d.b.length; k++) {
-			int p = q;
-			q += 23;
-			String[] v = new String[1], v2 = new String[1], f = new String[1];
-			q = str(d.b, q, v);
-			q = str(d.b, q, v2);
-			if (q + 4 > d.b.length) break;
-			// the colour: seen as 00 ff 00 00 for red and ff 00 00 00 for green (G, R, B?, 0)
-			int g = d.b[q] & 0xff, r = d.b[q + 1] & 0xff, b = d.b[q + 2] & 0xff;
-			q += 4;
-			q = str(d.b, q, f);
-			q += 6;
+		if (h < 0 || h > 4096) return null;
+		List<Highlight> out = new ArrayList<>();
+		for (int k = 0; k < h; k++) {
+			rptkit.core.Tslv.Record r = rptkit.core.Tslv.parse(d.b, q, d.b.length);
+			if (r == null || r.tag() != 191) return null;
+			q += r.headerSize() + r.length();
+			Highlight x = readHighlight(r.body());
+			if (x == null) return null;
+			out.add(x);
+		}
+		return out;
+	}
+
+	static Highlight readHighlight(byte[] b) {
+		if (b.length < 1) return null;
+		Highlight x = new Highlight();
+		x.condition = b[0] & 0xff;
+		rptkit.core.Tslv.Record v = rptkit.core.Tslv.parse(b, 1, b.length);
+		if (v == null || v.tag() != 344) return null;
+		byte[] vb = v.body();
+		rptkit.core.Tslv.Record t = rptkit.core.Tslv.parse(vb, 0, vb.length);
+		if (t == null || t.tag() != 343) return null;
+		String[] s = new String[1];
+		str(vb, t.headerSize() + t.length(), s);
+		x.value = s[0] == null ? "" : s[0];
+		int q = 1 + v.headerSize() + v.length();
+		if (q + 12 > b.length) return null;
+		x.rgb = (b[q + 5] & 0xff) << 16 | (b[q + 4] & 0xff) << 8 | (b[q + 3] & 0xff);
+		q = str(b, q + 8, s);
+		if (s[0] == null || q + 5 > b.length) return null;
+		x.field = s[0];
+		x.kind = b[q] & 0xff;
+		x.index = (short) ((b[q + 1] & 0xff) << 8 | (b[q + 2] & 0xff));
+		return x;
+	}
+
+	static List<Object> highlights(Def d) {
+		List<Object> out = new ArrayList<>();
+		List<Highlight> hs = readHighlights(d);
+		if (hs == null) return out;
+		for (Highlight x : hs) {
 			Obj o = new Obj("(Highlight)");
-			o.put("Color", String.format("#%02X%02X%02X", r, g, b));
-			boolean known = (d.b[p + 4] & 0xff) == 0xd0 && (d.b[p + 5] & 0xff) == 0xbf && (d.b[p + 11] & 0xff) == 0xd1 && (d.b[p + 12] & 0xff) == 0x58;
-			if (known) o.put("Condition", "equalTo");
-			o.put("Field", f[0] == null ? null : "{" + f[0] + "}");
-			if (known) o.put("Type", "String");
-			o.put("Value", v[0]);
-			if (v2[0] != null) o.put("Value2", v2[0]);
+			o.put("Field", x.fieldForm());
+			o.put("Condition", x.conditionName());
+			o.put("Value", x.value);
+			o.put("Color", x.color());
 			out.add(o);
 		}
 		return out;
+	}
+
+	/** Where the highlights' count is: after the aliases. */
+	static int highlightsAt(Def d) {
+		int q = aliasAt(d);
+		if (q < 0) return -1;
+		int n = s32(d.b, q);
+		q += 4;
+		for (int k = 0; k < 2 * n; k++) q = str(d.b, q, new String[1]);
+		return q + 4 <= d.b.length ? q : -1;
+	}
+
+	/**
+	 * A definition with the highlights replaced: a new byte array, or null when the list does not read. New records
+	 * take the form of the chart's first highlight, or the designer's form when it has none.
+	 */
+	public static byte[] withHighlights(Def d, List<Highlight> hs) {
+		int q = highlightsAt(d);
+		if (q < 0 || readHighlights(d) == null) return null;
+		int end = q + 4;
+		int[] form = {0xf8, 0x0700};
+		for (int k = 0, h = s32(d.b, q); k < h; k++) {
+			rptkit.core.Tslv.Record r = rptkit.core.Tslv.parse(d.b, end, d.b.length);
+			if (k == 0) form = new int[] {r.flag & ~3, r.schema};
+			end += r.headerSize() + r.length();
+		}
+		java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+		o.write(d.b, 0, q);
+		putS32(o, hs.size());
+		for (Highlight x : hs) highlightRecord(x, form).write(o);
+		o.write(d.b, end, d.b.length - end);
+		return o.toByteArray();
+	}
+
+	static rptkit.core.Tslv.Record record(int tag, int[] form, byte[] body) {
+		rptkit.core.Tslv.Record r = new rptkit.core.Tslv.Record();
+		r.flag = form[0] | (tag >> 8 & 3);
+		r.b1 = tag & 0xff;
+		r.schema = (form[0] & 0x20) != 0 ? form[1] : -1;
+		r.stored = new byte[0];
+		r.setBody(body);
+		return r;
+	}
+
+	static rptkit.core.Tslv.Record highlightRecord(Highlight x, int[] form) {
+		java.io.ByteArrayOutputStream v = new java.io.ByteArrayOutputStream();
+		record(343, form, new byte[0]).write(v);
+		putStr(v, x.value);
+		java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+		o.write(x.condition);
+		record(344, form, v.toByteArray()).write(o);
+		o.write(new byte[] {0, 0, 0, (byte) x.rgb, (byte) (x.rgb >> 8), (byte) (x.rgb >> 16), 0, 0}, 0, 8);
+		putStr(o, x.field);
+		o.write(new byte[] {(byte) x.kind, (byte) (x.index >> 8), (byte) x.index, 0, 0}, 0, 5);
+		return record(191, form, o.toByteArray());
 	}
 
 	/** Where the alias count is: 114 bytes into the tail. */
