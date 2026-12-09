@@ -137,10 +137,12 @@ final class Fx {
 
 	/** The words of the runtime's message for a formula that does not compile (the edit's warning and the save's). */
 	static String atMessage(Diagnostic d) {
-		String m = d.message;
+		return "at '" + d.at + "':\n" + message(d);
+	}
+
+	static String message(Diagnostic d) {
 		// the checker names the unknown field; Crystal Reports' message ends at "not known."
-		if (d.code.equals("unknown-field")) m = "This field name is not known.";
-		return "at '" + d.at + "':\n" + m;
+		return d.code.equals("unknown-field") ? "This field name is not known." : d.message;
 	}
 
 	static String editWarning(Diagnostic d) {
