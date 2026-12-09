@@ -25,7 +25,8 @@ import rptkit.core.model.Report;
  * (under 5) holds at least orientation, paper size, paper length and width (in tenths of a millimetre, from the paper
  * size) and duplex (mask 0x100f; a new 7 is portrait, letter, simplex, and 5's own becomes 1). Then the value set is
  * written: orientation and duplex "Default" take their field out of the mask; paper size "Default" is 0 with length
- * and width 0. PaperSource, ContentWidth, ContentHeight, DriverName and PortName are not saved.</li>
+ * and width 0. PaperSource, ContentWidth, ContentHeight, DriverName and PortName are not saved. Settings a designer
+ * saved under a record 1 stay there, and only the orientation, paper size and duplex set change in them.</li>
  * <li>Summary info: the SummaryInformation property set (VT_LPWSTR strings). IsSavingWithPreview is not saved.</li>
  * </ul>
  */
@@ -419,7 +420,20 @@ public final class SettingsHandlers {
 		// a designer-saved file with no printer may hold a record 1 there instead: the runtime puts the 5 group in its
 		// place (SampleReport.rpt and two more of the Samples)
 		Rec r1 = r5 == null && r3 == null ? kid(body, 1) : null;
-		if (r1 != null && !r1.kids.isEmpty()) throw new EditError("this report's printer record holds more than its settings; set its print options in the Crystal Reports designer");
+		Rec r17 = r1 == null ? null : kid(r1, 7);
+		if (r1 != null && r1.kids.size() > (r17 == null ? 0 : 1)) throw new EditError("this report's printer record holds more than its settings; set its print options in the Crystal Reports designer");
+		if (r17 != null) {
+			// with its settings under the 1, the SDK keeps them there and changes only the fields set
+			byte[] b7 = devmodeSet(r17, diff);
+			o102.commit();
+			if (o398 != null) o398.commit();
+			if (b7 != null) {
+				Own o7 = new Own(r17);
+				o7.b = b7;
+				o7.commit();
+			}
+			return;
+		}
 		Rec holder = r5 != null ? r5 : r3;
 		Rec r7 = holder == null ? null : kid(holder, 7);
 		if (holder != null && holder.kids.size() > (r7 == null ? 0 : 1)) throw new EditError("this report's printer record holds more than its settings; set its print options in the Crystal Reports designer");
@@ -514,6 +528,43 @@ public final class SettingsHandlers {
 		add.add(like(rs.list().get(rs.end(body.src)), 6, new byte[0]));
 		rs.insert(at, add);
 		rs.changed();
+	}
+
+	/** Record 7's own with the orientation, paper size and duplex of diff written in, or null when none is set. */
+	static byte[] devmodeSet(Rec r7, Map<String, Object> diff) throws EditError {
+		Own o7 = new Own(r7);
+		int[] dm = ReportSettings.devmode(r7);
+		int at = 4 + 2 * Integer.bitCount(Bytes.u16(o7.b, 2));
+		boolean form = Bytes.u16(o7.b, 0) != 0;
+		if (form ? o7.b.length < at + 4 || o7.b.length != at + Bytes.strSize(o7.b, at) : o7.b.length != at)
+			throw new EditError("this report's printer settings have a layout RptKit does not know; set its print options in the Crystal Reports designer");
+		boolean set = false;
+		for (Map.Entry<String, Object> x : diff.entrySet()) {
+			int v = x.getValue() instanceof Integer ? (Integer) x.getValue() : 0;
+			switch (x.getKey()) {
+			case "PaperOrientation": dm[0] = v == 0 ? -1 : v; set = true; break;
+			case "PaperSize":
+				dm[1] = v;
+				if (dm[2] >= 0 || dm[3] >= 0) {
+					dm[2] = PAPER[v][0];
+					dm[3] = PAPER[v][1];
+				}
+				set = true;
+				break;
+			case "PrinterDuplex": dm[12] = v == 0 ? -1 : v; set = true; break;
+			default: break;
+			}
+		}
+		if (!set) return null;
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		int mask = 0;
+		for (int bit = 0; bit < 16; bit++) if (dm[bit] >= 0) mask |= 1 << bit;
+		out.write(o7.b, 0, 2);
+		out.write(mask >> 8);
+		out.write(mask);
+		for (int bit = 0; bit < 16; bit++) if (dm[bit] >= 0) { out.write(dm[bit] >> 8); out.write(dm[bit]); }
+		out.write(o7.b, at, o7.b.length - at);
+		return out.toByteArray();
 	}
 
 	/** A new record of a tag below 256 in the header form of another record of the same stream. */
