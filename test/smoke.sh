@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test: makes a blank report, edits it, reads the edits back, checks a formula, runs a session, and checks that an
-# edit RptKit cannot make fails, writes nothing and says to use the designer.
+# edit RptKit cannot make, or a report Crystal Reports could not open, fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -18,6 +18,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 "$rptkit" inspect "$tmp/edited.rpt" object:Title 5 | grep -q '"RptKit smoke test"' || fail "the title was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" object:Greeting | grep -q '"EnableSuppress": "PageNumber > 1"' || fail "the condition formula was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" object:PageNo 5 | grep -q '"DataSource": "PageNumber"' || fail "the special field was not read back"
+"$rptkit" inspect "$tmp/edited.rpt" object:Printed 5 | grep -q '"DataSource": "{@greeting}"' || fail "the field inside the text was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" printoptions 1 | grep -q '"Landscape"' || fail "the orientation was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" summaryinfo 1 | grep -q '"Smoke test"' || fail "the summary information was not read back"
 "$rptkit" checkformula '"a" & "b"' | grep -q '"ok": *true' || fail "checkformula"
@@ -29,6 +30,13 @@ rc=0
 [ "$rc" -eq 1 ] || fail "an edit RptKit cannot make gave exit $rc, not 1"
 [ ! -e "$tmp/grouped.rpt" ] || fail "an edit RptKit cannot make wrote a file"
 grep -q 'use the Crystal Reports designer' "$tmp/group.txt" || fail "an edit RptKit cannot make does not say to use the designer: $(cat "$tmp/group.txt")"
+
+# A text that shows a formula that does not compile: Crystal Reports could not open the report, so nothing is written.
+echo '[{"set": "formula:greeting", "values": {"Text": "{Missing.Field}"}}]' > "$tmp/broken.json"
+rc=0
+"$rptkit" edit "$tmp/edited.rpt" "$tmp/broken.json" "$tmp/broken.rpt" > "$tmp/broken.txt" 2>&1 || rc=$?
+[ "$rc" -eq 1 ] && [ ! -e "$tmp/broken.rpt" ] || fail "a text that shows a formula that does not compile was saved"
+grep -q 'text Printed shows formula greeting' "$tmp/broken.txt" || fail "the save does not name the text and formula: $(cat "$tmp/broken.txt")"
 
 # A session: open, inspect, edit, a failed edit, save, close.
 printf '%s\n' "{\"id\": 1, \"open\": \"$tmp/edited.rpt\"}" '{"id": 2, "inspect": "formula:greeting", "depth": 1}' \

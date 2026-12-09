@@ -1,5 +1,5 @@
 # Smoke test: makes a blank report, edits it, reads the edits back, checks a formula, runs a session, and checks that an
-# edit RptKit cannot make fails, writes nothing and says to use the designer.
+# edit RptKit cannot make, or a report Crystal Reports could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
 # Works in a temporary folder and prints PASS or what failed.
@@ -15,6 +15,8 @@ function Invoke-Rptkit([string[]]$arguments, [string]$stdin = $null) {
 	$errFile = Join-Path $tmp 'stderr.txt'
 	# Windows PowerShell turns a native command's stderr lines into errors, which 'Stop' would make fatal.
 	$ErrorActionPreference = 'Continue'
+	# Before PowerShell 7.3, embedded double quotes reach the native command unescaped and are stripped.
+	if ($PSVersionTable.PSVersion -lt [version]'7.3') { $arguments = @($arguments | ForEach-Object { $_ -replace '"', '\"' }) }
 	if ($stdin) { $o = $stdin | & $rptkit @arguments 2> $errFile } else { $o = & $rptkit @arguments 2> $errFile }
 	$code = $LASTEXITCODE
 	$ErrorActionPreference = 'Stop'
@@ -40,6 +42,7 @@ try {
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Title', '5')) -notmatch '"RptKit smoke test"') { throw 'FAIL: the title was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Greeting')) -notmatch '"EnableSuppress": "PageNumber > 1"') { throw 'FAIL: the condition formula was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:PageNo', '5')) -notmatch '"DataSource": "PageNumber"') { throw 'FAIL: the special field was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Printed', '5')) -notmatch '"DataSource": "\{@greeting\}"') { throw 'FAIL: the field inside the text was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'printoptions', '1')) -notmatch '"Landscape"') { throw 'FAIL: the orientation was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'summaryinfo', '1')) -notmatch '"Smoke test"') { throw 'FAIL: the summary information was not read back' }
 	if ((Run 'checkformula' @('checkformula', '"a" & "b"')) -notmatch '"ok": *true') { throw 'FAIL: checkformula' }
@@ -51,6 +54,13 @@ try {
 	if ($code -ne 1) { throw "FAIL: an edit RptKit cannot make gave exit $code, not 1" }
 	if (Test-Path "$tmp\grouped.rpt") { throw 'FAIL: an edit RptKit cannot make wrote a file' }
 	if (($script:out + $script:err) -notmatch 'use the Crystal Reports designer') { throw 'FAIL: an edit RptKit cannot make does not say to use the designer' }
+
+	# A text that shows a formula that does not compile: Crystal Reports could not open the report, so nothing is written.
+	$broken = Join-Path $tmp 'broken.json'
+	Set-Content -Path $broken -Value '[{"set": "formula:greeting", "values": {"Text": "{Missing.Field}"}}]' -Encoding ASCII
+	$code = Invoke-Rptkit @('edit', "$tmp\edited.rpt", $broken, "$tmp\broken.rpt")
+	if ($code -ne 1 -or (Test-Path "$tmp\broken.rpt")) { throw 'FAIL: a text that shows a formula that does not compile was saved' }
+	if (($script:out + $script:err) -notmatch 'text Printed shows formula greeting') { throw 'FAIL: the save does not name the text and formula' }
 
 	# A session: open, inspect, edit, a failed edit, save, close.
 	$edited = "$tmp\edited.rpt" -replace '\\', '\\'
