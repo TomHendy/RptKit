@@ -36,7 +36,7 @@ public final class TextHandlers {
 			if (p.size() == 3 && p.name(1).equals("IndentAndSpacingFormat")) return true;
 			if (p.size() >= 3 && p.name(1).equals("FontColor")) return true;
 			if (p.size() >= 3 && p.name(1).equals("ParagraphElements") && p.index(1) >= 0) {
-				if (p.size() == 3) return p.name(2).equals("Text") || p.name(2).equals("CharacterSpacing");
+				if (p.size() == 3) return p.name(2).equals("Text") || p.name(2).equals("CharacterSpacing") || p.name(2).equals("Field");
 				return p.name(2).equals("FontColor");
 			}
 			return false;
@@ -57,10 +57,18 @@ public final class TextHandlers {
 			List<Rec> els = new ArrayList<>();
 			for (Rec el : para.kids) if (el.tag == 194 || el.tag == 196) els.add(el);
 			int ei = p.index(1);
+			if (p.size() == 3 && p.name(2).equals("Field")) {
+				if (!(v instanceof String) || ((String) v).isEmpty())
+					throw new EditError(e.label() + ": " + p + ": the field's formula form ({Table.Field}, {@Formula}, ...)");
+				if (ei > els.size() || els.isEmpty()) throw new EditError(e.label() + ": [" + ei + "]: there are " + els.size() + " items");
+				setField(e, o, pi, ei, (String) v);
+				return;
+			}
+			if (ei == els.size() && !els.isEmpty() && p.size() == 3 && p.name(2).equals("Text")) { appendRun(e, para, els.get(ei - 1), Val.text(p, v)); return; }
 			if (ei >= els.size()) throw new EditError(e.label() + ": [" + ei + "]: there are " + els.size() + " items");
 			Rec el = els.get(ei);
 			if (p.size() == 3) {
-				if (el.tag != 194 && p.name(2).equals("Text")) throw Parts.noProperty(e, "object:" + o.name, p);
+				if (el.tag != 194) throw Parts.noProperty(e, "object:" + o.name, p);
 				byte[] b = el.src.body();
 				if (p.name(2).equals("Text")) {
 					String s = Val.text(p, v);
@@ -70,6 +78,134 @@ public final class TextHandlers {
 				return;
 			}
 			setElementFont(e, el, p, 3, v);
+		}
+	}
+
+	/**
+	 * Paragraphs[i].ParagraphElements[n].Text, n the number of elements: a new text run at the end of the paragraph, in
+	 * the font of the element before it (a text run's whole group, or a field's font color group), so text can follow
+	 * a field without giving the paragraph again. It joins a text run before it that reads the same.
+	 */
+	static void appendRun(Edit e, Rec para, Rec prev, String text) throws EditError {
+		Records rs;
+		try {
+			rs = e.doc.contents(e.scope());
+		} catch (java.io.IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		List<Tslv.Record> run;
+		if (prev.tag == 194) run = Records.copy(rs.group(prev.src));
+		else {
+			Rec fc = prev.kid(257);
+			if (fc == null) throw new EditError(e.label() + ": the element before has no font to copy");
+			run = new ArrayList<>();
+			run.add(NewObjects.rec(194, Bytes.cat(Bytes.str(""), new byte[4])));
+			for (Tslv.Record r : rs.group(fc.src)) run.add(Records.copy(r));
+			run.add(NewObjects.close(194));
+		}
+		run.get(0).setBody(Bytes.setStr(run.get(0).body(), 0, text == null ? "" : text));
+		rs.insert(rs.end(prev.src) + 1, run);
+		byte[] pb = para.src.body();
+		if (pb.length >= 17) { Bytes.put32(pb, 13, Bytes.s32(pb, 13) + 1); para.src.setBody(pb); }
+		NewObjects.reload(e);
+		joinRuns(e, rs);
+	}
+
+	/** Paragraphs[i].ParagraphElements[j].Field: element j becomes the field, in its font; j the number of elements adds it at the end. */
+	static void setField(Edit e, Report.Obj o, int pi, int ei, String form) throws EditError {
+		java.util.Set<String> used0 = FormulaHandlers.usedFormulas(e, e.scope());
+		NewObjects.FieldRef fr = fields(e, o, java.util.Collections.singletonList(form)).get(form);
+		o = Parts.object(e.scope(), e.name);
+		Rec para = o.rec.kids(192).get(pi);
+		List<Rec> els = new ArrayList<>();
+		for (Rec el : para.kids) if (el.tag == 194 || el.tag == 196) els.add(el);
+		Records rs = contents(e);
+		Rec like = els.get(ei < els.size() ? ei : ei - 1);
+		Rec fc = like.kid(257);
+		if (fc == null) throw new EditError(e.label() + ": the element has no font to copy");
+		List<Tslv.Record> g = fieldElement(fr, rs.group(fc.src));
+		if (ei < els.size()) {
+			int at = rs.indexOf(like.src);
+			rs.removeGroup(like.src);
+			rs.insert(at, g);
+		} else {
+			rs.insert(rs.end(like.src) + 1, g);
+			byte[] pb = para.src.body();
+			if (pb.length >= 17) { Bytes.put32(pb, 13, Bytes.s32(pb, 13) + 1); para.src.setBody(pb); }
+		}
+		NewObjects.reload(e);
+		letGo(e, used0);
+		if (fr.kind == 1) ObjectAddHandlers.staleFormula(e, e.scope(), fr.ref.substring(1));
+	}
+
+	/** The fields by formula form; one the field block lacks (a database field not read yet, a special field) joins it first. */
+	static java.util.Map<String, NewObjects.FieldRef> fields(Edit e, Report.Obj o, java.util.Collection<String> forms) throws EditError {
+		java.util.Map<String, NewObjects.FieldRef> out = new java.util.LinkedHashMap<>();
+		Report.Section sec = o.section;
+		for (String f : forms) {
+			if (out.containsKey(f)) continue;
+			Report r = e.scope();
+			NewObjects.FieldRef fr;
+			try {
+				fr = NewObjects.fieldOrNew(e, r, f);
+			} catch (EditError x) {
+				throw new EditError(e.label() + ": " + x.getMessage());
+			}
+			if (fr == null) throw new EditError(e.label() + ": no field " + f);
+			if (fr.valueType == 14) throw new EditError(e.label() + ": " + f + " is a BLOB field, which shows in a field object, not inside a text");
+			if (fr.kind == 2) ObjectAddHandlers.summaryPlace(e, r, fr.index, sec);
+			if (fr.kind == 4) NewObjects.groupNamePlace(e, r, sec, fr.group);
+			if (fr.needsRecord || fr.newDbField != null) {
+				try {
+					if (fr.needsRecord) NewObjects.addSpecialRecord(e, fr.specialCode);
+				} catch (java.io.IOException x) {
+					throw new EditError(e.label() + ": " + x.getMessage());
+				}
+				if (fr.newDbField != null) {
+					NewObjects.addDbField(e, r, fr, false);
+					NewDbFields.added(e, fr.ref);
+				}
+				NewObjects.reload(e);
+				fr = NewObjects.field(e, e.scope(), f);
+			}
+			out.put(f, fr);
+		}
+		return out;
+	}
+
+	// 196 own: str field, u8 kind, u16 index, 10 zero bytes, u16 index, u8 kind
+	static List<Tslv.Record> fieldElement(NewObjects.FieldRef fr, List<Tslv.Record> font) {
+		List<Tslv.Record> g = new ArrayList<>();
+		g.add(NewObjects.rec(196, Bytes.cat(Bytes.str(fr.ref), new byte[] {(byte) fr.kind, (byte) (fr.index >> 8), (byte) fr.index},
+				new byte[10], new byte[] {(byte) (fr.index >> 8), (byte) fr.index, (byte) fr.kind})));
+		for (Tslv.Record r : font) g.add(Records.copy(r));
+		List<Tslv.Record> t = NewObjects.group(NewObjects.fieldTemplate(fr.valueType));
+		int a = 0;
+		while (t.get(a).tag() != 234) a++;
+		int b = a;
+		while (t.get(b).tag() != 235) b++;
+		g.addAll(t.subList(a, b + 1));
+		g.add(NewObjects.close(196));
+		return g;
+	}
+
+	static List<Tslv.Record> fontGroup(List<Tslv.Record> run) {
+		int a = 0;
+		while (a < run.size() && run.get(a).tag() != 257) a++;
+		int b = a, depth = 0;
+		for (; b < run.size(); b++) {
+			int t = run.get(b).tag();
+			if (t == 257) depth++;
+			if (t == 258 && --depth == 0) break;
+		}
+		return new ArrayList<>(run.subList(a, Math.min(b + 1, run.size())));
+	}
+
+	static Records contents(Edit e) throws EditError {
+		try {
+			return e.doc.contents(e.scope());
+		} catch (java.io.IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
 		}
 	}
 
@@ -207,7 +343,7 @@ public final class TextHandlers {
 	 * of the first text run (or of the first field's font); a paragraph with no elements gets the template's run (Times
 	 * New Roman). The properties are set on the new records as on any paragraph or element, then neighbouring text runs
 	 * whose records are the same but for their text are joined, as the runtime does ("a", "b" is one run "ab"). A field
-	 * inside the text needs the runtime.
+	 * element ({"Field": ...}) takes the run's font and its type's default format.
 	 */
 	@SuppressWarnings("unchecked")
 	static void setParagraphs(Edit e, Report.Obj o, Object v) throws EditError {
@@ -217,6 +353,7 @@ public final class TextHandlers {
 		List<java.util.Map<String, Object>> pprops = new ArrayList<>();
 		List<List<String>> ptexts = new ArrayList<>();
 		List<List<java.util.Map<String, Object>>> eprops = new ArrayList<>();
+		List<List<String>> pfields = new ArrayList<>();
 		for (Object para : ps) {
 			java.util.Map<String, Object> pp = new java.util.LinkedHashMap<>();
 			List<Object> els;
@@ -230,37 +367,40 @@ public final class TextHandlers {
 				}
 			} else if (para instanceof List) els = (List<Object>) para;
 			else els = java.util.Collections.singletonList(para);
-			List<String> ts = new ArrayList<>();
+			List<String> ts = new ArrayList<>(), fs = new ArrayList<>();
 			List<java.util.Map<String, Object>> eps = new ArrayList<>();
 			for (Object el : els) {
 				java.util.Map<String, Object> ep = new java.util.LinkedHashMap<>();
-				String t;
+				String t, f = null;
 				if (el instanceof java.util.Map) {
 					java.util.Map<String, Object> m = (java.util.Map<String, Object>) el;
-					if (m.containsKey("Field"))
-						throw new EditError(e.label() + ": Paragraphs: a field inside a text is not possible in RptKit (use the Crystal Reports designer)");
-					Object tv = m.get("Text");
-					t = plain(tv);
-					for (java.util.Map.Entry<String, Object> en : m.entrySet()) if (!en.getKey().equals("Text")) ep.put(en.getKey(), en.getValue());
+					if (m.containsKey("Field")) {
+						if (m.containsKey("Text")) throw new EditError(e.label() + ": Paragraphs: an element is Text or a Field, not both");
+						if (!(m.get("Field") instanceof String) || ((String) m.get("Field")).isEmpty())
+							throw new EditError(e.label() + ": Paragraphs: a Field element needs the field's formula form ({Table.Field}, {@Formula}, ...)");
+						f = (String) m.get("Field");
+					}
+					t = plain(m.get("Text"));
+					for (java.util.Map.Entry<String, Object> en : m.entrySet())
+						if (!en.getKey().equals("Text") && !en.getKey().equals("Field")) ep.put(en.getKey(), en.getValue());
 				} else t = plain(el);
 				ts.add(t);
+				fs.add(f);
 				eps.add(ep);
 			}
 			pprops.add(pp);
 			ptexts.add(ts);
+			pfields.add(fs);
 			eprops.add(eps);
 		}
+		List<String> forms = new ArrayList<>();
+		for (List<String> fs : pfields) for (String f : fs) if (f != null) forms.add(f);
+		java.util.Set<String> used0 = FormulaHandlers.usedFormulas(e, e.scope());
+		java.util.Map<String, NewObjects.FieldRef> refs = forms.isEmpty() ? java.util.Collections.emptyMap() : fields(e, o, forms);
+		o = Parts.object(e.scope(), e.name);
 		List<Rec> paras = o.rec.kids(192);
 		if (paras.isEmpty()) throw new EditError(e.label() + ": Paragraphs: the object has no paragraph to copy its settings from");
-		Records rs;
-		try {
-			rs = e.doc.contents(e.scope());
-		} catch (java.io.IOException x) {
-			throw new EditError(e.label() + ": " + x.getMessage());
-		}
-		boolean hadFields = false;
-		for (Report.Paragraph pp : o.paragraphs) for (Report.Element el : pp.elements) if (el.field != null) hadFields = true;
-		java.util.Set<String> used0 = hadFields ? FormulaHandlers.usedFormulas(e, e.scope()) : null;
+		Records rs = contents(e);
 		// the new-text template's paragraph and run
 		List<Tslv.Record> tg = NewObjects.group(Templates.TEXT);
 		int tp = 0;
@@ -286,6 +426,15 @@ public final class TextHandlers {
 			for (Tslv.Record r : rs.group(anyEl.kid(257).src)) runTemplate.add(Records.copy(r));
 			runTemplate.add(NewObjects.close(194));
 		} else runTemplate = tRun;
+		// a field the text already shows keeps its font and format
+		java.util.Map<String, Rec> shown = new java.util.HashMap<>();
+		for (int i = 0; i < paras.size() && i < o.paragraphs.size(); i++) {
+			List<Rec> els = new ArrayList<>();
+			for (Rec el : paras.get(i).kids) if (el.tag == 194 || el.tag == 196) els.add(el);
+			List<Report.Element> mel = o.paragraphs.get(i).elements;
+			for (int j = 0; j < els.size() && j < mel.size(); j++)
+				if (els.get(j).tag == 196 && mel.get(j).field != null) shown.putIfAbsent(mel.get(j).field.toLowerCase(java.util.Locale.ROOT), els.get(j));
+		}
 		List<Tslv.Record> fresh = new ArrayList<>();
 		int n = Math.max(1, ptexts.size());
 		for (int i = 0; i < n; i++) {
@@ -296,9 +445,15 @@ public final class TextHandlers {
 			if (pb.length >= 17) { Bytes.put32(pb, 13, Math.max(1, ts.size())); po.setBody(pb); }
 			fresh.add(po);
 			if (ts.isEmpty()) fresh.addAll(Records.copy(tRun));
-			for (String t : ts) {
+			for (int k = 0; k < ts.size(); k++) {
+				String f = pfields.get(i).get(k);
+				if (f != null) {
+					Rec was = shown.get(f.toLowerCase(java.util.Locale.ROOT));
+					fresh.addAll(was != null ? Records.copy(rs.group(was.src)) : fieldElement(refs.get(f), fontGroup(runTemplate)));
+					continue;
+				}
 				List<Tslv.Record> r = Records.copy(runTemplate);
-				r.get(0).setBody(Bytes.setStr(r.get(0).body(), 0, t));
+				r.get(0).setBody(Bytes.setStr(r.get(0).body(), 0, ts.get(k)));
 				fresh.addAll(r);
 			}
 			fresh.add(Records.copy(paraClose));
@@ -318,7 +473,8 @@ public final class TextHandlers {
 					setPart(e, tp2, "Paragraphs[" + i + "].ParagraphElements[" + j + "]." + en.getKey(), en.getValue());
 		}
 		joinRuns(e, rs);
-		if (hadFields) letGo(e, used0);
+		letGo(e, used0);
+		for (NewObjects.FieldRef fr : refs.values()) if (fr.kind == 1) ObjectAddHandlers.staleFormula(e, e.scope(), fr.ref.substring(1));
 	}
 
 	/** A value given as text: a whole number without ".0". */
