@@ -1,14 +1,26 @@
 # Made by the scripts: the compiled classes and the release archives; an optional local JDK
-jdk/
 build/
+dist/
+jdk/
+jre/
+*.class
+*.log
+
+# Never in the repository: third-party jars (RptKit needs none) and reports, which belong to their owners and may hold
+# their data. This also covers the temporary file edit writes beside a report it saves over.
+lib/
+*.jar
+*.rpt
 
 # Per-user tool and editor settings
 .claude/settings.local.json
 .vscode/
 .idea/
 *.iml
+*.swp
+*~
+.env
 
 # Operating system files
 .DS_Store
 Thumbs.db
-dist/
