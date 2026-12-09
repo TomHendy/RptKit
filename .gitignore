@@ -1,0 +1,14 @@
+# Made by the scripts: the compiled classes and the release archives; an optional local JDK
+jdk/
+build/
+
+# Per-user tool and editor settings
+.claude/settings.local.json
+.vscode/
+.idea/
+*.iml
+
+# Operating system files
+.DS_Store
+Thumbs.db
+dist/

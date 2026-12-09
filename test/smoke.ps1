@@ -1,0 +1,75 @@
+# Smoke test: makes a blank report, edits it, reads the edits back, checks a formula, runs a session, and checks that an
+# edit RptKit cannot make fails, writes nothing and says to use the designer.
+#   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
+#   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
+# Works in a temporary folder and prints PASS or what failed.
+param([string]$Dir = (Join-Path $PSScriptRoot '..'))
+$ErrorActionPreference = 'Stop'
+$Dir = (Resolve-Path $Dir).Path
+$rptkit = Join-Path $Dir 'rptkit.cmd'
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("rptkit-smoke-" + [Guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
+
+# Runs rptkit.cmd; returns its exit code, and what it printed on stdout and stderr in $script:out and $script:err.
+function Invoke-Rptkit([string[]]$arguments, [string]$stdin = $null) {
+	$errFile = Join-Path $tmp 'stderr.txt'
+	# Windows PowerShell turns a native command's stderr lines into errors, which 'Stop' would make fatal.
+	$ErrorActionPreference = 'Continue'
+	if ($stdin) { $o = $stdin | & $rptkit @arguments 2> $errFile } else { $o = & $rptkit @arguments 2> $errFile }
+	$code = $LASTEXITCODE
+	$ErrorActionPreference = 'Stop'
+	$script:out = ($o -join "`n")
+	$script:err = if (Test-Path $errFile) { (Get-Content $errFile) -join "`n" } else { '' }
+	return $code
+}
+
+# Runs rptkit.cmd and returns its stdout; a non-zero exit fails the step.
+function Run([string]$step, [string[]]$arguments) {
+	if ((Invoke-Rptkit $arguments) -ne 0) {
+		Write-Host $script:out
+		Write-Host $script:err
+		throw "FAIL: $step"
+	}
+	return $script:out
+}
+
+try {
+	Write-Host (Run 'version' @('version'))
+	Run 'new' @('new', "$tmp\blank.rpt") | Out-Null
+	Run 'edit' @('edit', "$tmp\blank.rpt", (Join-Path $PSScriptRoot 'smoke.json'), "$tmp\edited.rpt") | Out-Null
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Title', '5')) -notmatch '"RptKit smoke test"') { throw 'FAIL: the title was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Greeting')) -notmatch '"EnableSuppress": "PageNumber > 1"') { throw 'FAIL: the condition formula was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:PageNo', '5')) -notmatch '"DataSource": "PageNumber"') { throw 'FAIL: the special field was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'printoptions', '1')) -notmatch '"Landscape"') { throw 'FAIL: the orientation was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'summaryinfo', '1')) -notmatch '"Smoke test"') { throw 'FAIL: the summary information was not read back' }
+	if ((Run 'checkformula' @('checkformula', '"a" & "b"')) -notmatch '"ok": *true') { throw 'FAIL: checkformula' }
+
+	# An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
+	$group = Join-Path $tmp 'group.json'
+	Set-Content -Path $group -Value '[{"add": "group", "values": {"ConditionField": "{@greeting}"}}]' -Encoding ASCII
+	$code = Invoke-Rptkit @('edit', "$tmp\edited.rpt", $group, "$tmp\grouped.rpt")
+	if ($code -ne 1) { throw "FAIL: an edit RptKit cannot make gave exit $code, not 1" }
+	if (Test-Path "$tmp\grouped.rpt") { throw 'FAIL: an edit RptKit cannot make wrote a file' }
+	if (($script:out + $script:err) -notmatch 'use the Crystal Reports designer') { throw 'FAIL: an edit RptKit cannot make does not say to use the designer' }
+
+	# A session: open, inspect, edit, a failed edit, save, close.
+	$edited = "$tmp\edited.rpt" -replace '\\', '\\'
+	$session = "$tmp\session.rpt" -replace '\\', '\\'
+	$requests = @(
+		"{""id"": 1, ""open"": ""$edited""}",
+		'{"id": 2, "inspect": "formula:greeting", "depth": 1}',
+		'{"id": 3, "edit": [{"set": "formula:greeting", "values": {"Text": "\"Hi\""}}]}',
+		'{"id": 4, "edit": [{"set": "object:Nope", "values": {"Left": 1}}]}',
+		"{""id"": 5, ""save"": ""$session""}",
+		'{"id": 6, "close": true}') -join "`n"
+	if ((Invoke-Rptkit @('serve') $requests) -ne 0) { Write-Host $script:err; throw 'FAIL: serve' }
+	$answers = $script:out -split "`n"
+	if ($answers.Count -ne 6) { throw "FAIL: serve gave $($answers.Count) answers, not 6" }
+	if ($answers[2] -notmatch '"id":3,"ok":true') { throw 'FAIL: serve: edit' }
+	if ($answers[3] -notmatch '"id":4,"ok":false') { throw 'FAIL: serve: a failed edit' }
+	if ($answers[4] -notmatch '"id":5,"written":true') { throw 'FAIL: serve: save' }
+	if ((Run 'inspect' @('inspect', "$tmp\session.rpt", 'formula:greeting')) -notmatch '"Text": "\\"Hi\\""') { throw "FAIL: the session's edit was not saved" }
+	Write-Host 'PASS'
+} finally {
+	Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+}

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Compiles RptKit (src/rptkit/core) into build/classes. Needs only a JDK, Java 11 or later: no jars, no class path.
+# Uses ./jdk if present, then $JAVA_HOME, then javac on the PATH.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -x "$here/jdk/bin/javac" ]; then javac="$here/jdk/bin/javac"
+elif [ -n "${JAVA_HOME:-}" ]; then javac="$JAVA_HOME/bin/javac"
+else javac=javac; fi
+rm -rf "$here/build/classes"
+mkdir -p "$here/build/classes"
+# one quoted path per line, so a checkout path with spaces stays one argument
+find "$here/src" -name '*.java' | sed 's/[\\"]/\\&/g; s/.*/"&"/' > "$here/build/sources.txt"
+"$javac" -encoding UTF-8 --release 11 -nowarn -cp "" -d "$here/build/classes" @"$here/build/sources.txt"
+touch "$here/build/classes/.built"

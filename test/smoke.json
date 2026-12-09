@@ -1,0 +1,13 @@
+[
+  {"add": "formula:greeting", "values": {"Text": "\"Hello from \" + \"RptKit\""}},
+  {"add": "object:Title", "kind": "text", "section": "ReportHeaderSection1",
+   "values": {"Text": "RptKit smoke test", "Left": 720, "Top": 0, "Width": 5000, "Height": 400, "FontColor.Font.Size": 16, "FontColor.Font.Bold": true}},
+  {"add": "object:Greeting", "kind": "field", "section": "ReportHeaderSection1",
+   "values": {"Field": "{@greeting}", "Left": 720, "Top": 450, "Width": 5000, "Height": 300}},
+  {"add": "object:Rule", "kind": "line", "section": "PageHeaderSection1", "values": {"Left": 720, "Top": 100, "Right": 10000, "Bottom": 100}},
+  {"add": "object:PageNo", "kind": "field", "section": "PageFooterSection1", "values": {"Field": "PageNumber", "Left": 720, "Top": 0, "Width": 3000, "Height": 240}},
+  {"set": "object:Greeting", "values": {"Format.ConditionFormulas[EnableSuppress]": "PageNumber > 1", "FontColor.ConditionFormulas[Color]": "crRed"}},
+  {"set": "section:ReportHeaderSection1", "values": {"Format.ConditionFormulas[EnableSuppress]": "PageNumber > 5"}},
+  {"set": "printoptions", "values": {"PaperOrientation": "Landscape"}},
+  {"set": "summaryinfo", "values": {"Title": "Smoke test"}}
+]

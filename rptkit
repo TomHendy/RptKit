@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs RptKit (Linux, macOS).
+# - Java: the release's jre/, then ./jdk, then $JAVA_HOME, then java on the PATH.
+# - RptKit: the release's rptkit.jar or, in a source checkout, the classes in build/, compiled on first use and again
+#   whenever a source file is newer than them.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -x "$here/jre/bin/java" ]; then java="$here/jre/bin/java"
+elif [ -x "$here/jdk/bin/java" ]; then java="$here/jdk/bin/java"
+elif [ -n "${JAVA_HOME:-}" ]; then java="$JAVA_HOME/bin/java"
+else java=java; fi
+if [ -f "$here/rptkit.jar" ]; then
+	classes="$here/rptkit.jar"
+else
+	stamp="$here/build/classes/.built"
+	if [ ! -f "$stamp" ] || [ -n "$(find "$here/src" -name '*.java' -newer "$stamp" -print -quit)" ]; then
+		"$here/compile" >&2
+	fi
+	classes="$here/build/classes"
+fi
+exec "$java" -Djava.awt.headless=true -cp "$classes" rptkit.core.cli.Main "$@"

@@ -1,0 +1,13 @@
+# Text files are stored with LF. The shell scripts keep LF everywhere, and the Windows scripts get CRLF on checkout.
+* text=auto
+rptkit text eol=lf
+compile text eol=lf
+package text eol=lf
+*.sh text eol=lf
+*.java text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.jar binary
+*.rpt binary

@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Builds the release archives into dist/:
+#   rptkit-<version>-windows-x64.zip
+#   rptkit-<version>-linux-x64.tar.gz
+#   SHA256SUMS
+# Each archive holds rptkit.jar, the launcher for its platform, the docs, the smoke test, and a Java runtime (jre/) made
+# with jlink from Eclipse Temurin, pinned below and checked against its SHA-256. Nothing else is needed to run it.
+# Needs an x64 Linux host with bash, curl, tar, unzip and zip. Downloaded JDKs are kept in build/jdks/.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+usage="usage: ./package <version>   (version like 1.2.3)"
+version="${1:?$usage}"
+[ $# -eq 1 ] || { echo "$usage" >&2; exit 2; }
+if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+	echo "$usage" >&2
+	exit 2
+fi
+
+# Eclipse Temurin 21: the JDK that compiles RptKit and the source of each platform's runtime.
+temurin_url=https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2
+linux_jdk=OpenJDK21U-jdk_x64_linux_hotspot_21.0.13.1_2.tar.gz
+linux_jdk_sha256=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
+windows_jdk=OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip
+windows_jdk_sha256=bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2
+# The runtime's modules: what RptKit uses (java.desktop reads and writes pictures), plus the extra character sets and
+# locale data a report's text may need.
+modules=java.base,java.desktop,jdk.charsets,jdk.localedata
+
+if command -v sha256sum >/dev/null 2>&1; then sha256="sha256sum"; else sha256="shasum -a 256"; fi
+work="$here/build/package"
+jdks="$here/build/jdks"
+dist="$here/dist"
+rm -rf "$work"
+mkdir -p "$work" "$jdks" "$dist"
+
+# Downloads a JDK into build/jdks once, and checks it every time.
+fetch_jdk() {
+	local file="$1" sum="$2"
+	if [ ! -f "$jdks/$file" ] || [ "$($sha256 "$jdks/$file" | cut -d' ' -f1)" != "$sum" ]; then
+		echo "downloading $file"
+		local attempt
+		for attempt in 1 2 3 4; do
+			curl -fsSL -o "$jdks/$file" "$temurin_url/$file" && break
+			[ "$attempt" -lt 4 ] || { echo "could not download $file" >&2; exit 1; }
+			echo "retrying $file" >&2
+			sleep 3
+		done
+	fi
+	if [ "$($sha256 "$jdks/$file" | cut -d' ' -f1)" != "$sum" ]; then
+		echo "$file does not match its pinned SHA-256" >&2
+		exit 1
+	fi
+}
+fetch_jdk "$linux_jdk" "$linux_jdk_sha256"
+fetch_jdk "$windows_jdk" "$windows_jdk_sha256"
+mkdir -p "$work/jdk-linux" "$work/jdk-windows"
+tar -xzf "$jdks/$linux_jdk" -C "$work/jdk-linux" --strip-components=1
+unzip -q "$jdks/$windows_jdk" -d "$work/jdk-windows"
+jdk="$work/jdk-linux"
+windows_jmods="$(echo "$work"/jdk-windows/*/jmods)"
+
+echo "compiling"
+mkdir -p "$work/classes"
+# one quoted path per line, so a path with spaces stays one argument
+find "$here/src" -name '*.java' | sed 's/[\\"]/\\&/g; s/.*/"&"/' > "$work/sources.txt"
+"$jdk/bin/javac" -encoding UTF-8 --release 11 -nowarn -cp "" -d "$work/classes" @"$work/sources.txt"
+
+# rptkit.jar: its manifest names the main class and the version (rptkit version prints it), so "java -jar rptkit.jar"
+# works too.
+{
+	echo "Main-Class: rptkit.core.cli.Main"
+	echo "Implementation-Title: RptKit"
+	echo "Implementation-Version: $version"
+} > "$work/MANIFEST.MF"
+"$jdk/bin/jar" --create --file "$work/rptkit.jar" --manifest "$work/MANIFEST.MF" -C "$work/classes" .
+
+# One folder per platform, named rptkit-<version>, which becomes the archive's top folder.
+stage() {
+	local platform="$1" jmods="$2"
+	local dir="$work/$platform/rptkit-$version"
+	mkdir -p "$dir"
+	echo "making the $platform runtime"
+	"$jdk/bin/jlink" --module-path "$jmods" --add-modules "$modules" \
+		--strip-debug --no-header-files --no-man-pages --compress=zip-6 --output "$dir/jre"
+	cp "$work/rptkit.jar" "$here/README.md" "$here/API.md" "$here/CLAUDE.md" "$here/LICENSE" "$dir/"
+	mkdir -p "$dir/test"
+	cp "$here/test/smoke.json" "$dir/test/"
+	if [ "$platform" = windows ]; then
+		cp "$here/rptkit.cmd" "$dir/"
+		cp "$here/test/smoke.ps1" "$dir/test/"
+	else
+		cp "$here/rptkit" "$dir/"
+		cp "$here/test/smoke.sh" "$dir/test/"
+	fi
+}
+stage windows "$windows_jmods"
+stage linux "$jdk/jmods"
+
+windows_zip="rptkit-$version-windows-x64.zip"
+linux_tar="rptkit-$version-linux-x64.tar.gz"
+rm -f "$dist/$windows_zip" "$dist/$linux_tar"
+(cd "$work/windows" && zip -qr -X "$dist/$windows_zip" "rptkit-$version")
+tar -C "$work/linux" -czf "$dist/$linux_tar" "rptkit-$version"
+(cd "$dist" && $sha256 "$windows_zip" "$linux_tar" > SHA256SUMS)
+ls -l "$dist"
