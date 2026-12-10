@@ -76,6 +76,18 @@ public final class DataHandlers {
 		if (tables.isEmpty()) throw new EditError(e.label() + ": no table " + e.name);
 		Object vals = e.json.get("values");
 		Map<String, Object> values = e.values();
+		String pk = null;
+		for (String k : values.keySet()) if (k.equalsIgnoreCase("Parameters")) pk = k;
+		if (pk != null) {
+			if (e.name.equals("*")) throw new EditError(e.label() + ": set the Parameters of one stored procedure at a time");
+			Report.Table t = tables.get(0);
+			if (t.kind == 7) throw new EditError(e.label() + ": a command's parameters are the ones its CommandText names ({?name}); a new command parameter is not possible in RptKit (use the Crystal Reports designer)");
+			if (t.kind != 5) throw new EditError(e.label() + ": Table has no property Parameters that can be set (it has " + TABLE_KEYS + "); a stored procedure has Parameters");
+			values = new java.util.LinkedHashMap<>(values);
+			for (String k : values.keySet()) if (k.equalsIgnoreCase("Alias") || k.equalsIgnoreCase("DataFields")) throw new EditError(e.label() + ": set " + k + " in an edit of its own");
+			ProcedureParts.setParameters(e, t, values.remove(pk));
+			if (values.isEmpty()) return;
+		}
 		// Alias and DataFields alone are made here (TableHandlers)
 		if (values.size() == 1 && !e.name.equals("*")) {
 			String only = values.keySet().iterator().next();
@@ -289,6 +301,10 @@ public final class DataHandlers {
 					String nn = te.nameSet ? te.name : t.name, nq = te.qualifiedSet ? te.qualified : t.qualified;
 					if (nn == null) nn = "";
 					if (nq == null) nq = "";
+					if (t.kind() == 5) {
+						if (!nn.isEmpty()) nn = TableHandlers.procName(nn);
+						if (!nq.isEmpty()) nq = TableHandlers.procName(nq);
+					}
 					String oq = t.qualified == null ? "" : t.qualified;
 					if (nn.equals(t.name) && nq.equals(oq)) continue;
 					if (!(nq.equals(nn) || nq.endsWith("." + nn))) {

@@ -194,16 +194,17 @@ public final class TableHandlers {
 		Map<String, Object> values = e.values();
 		Object[] copy = copyO == null ? null : named(e, copyO);
 		Report.Table src = copy == null ? null : (Report.Table) copy[1];
-		boolean cmd;
-		if (kindO == null) cmd = src != null && src.kind == 7;
+		boolean cmd, proc;
+		if (kindO == null) { cmd = src != null && src.kind == 7; proc = src != null && src.kind == 5; }
 		else {
 			String k = Val.show(kindO);
-			if (k.equalsIgnoreCase("table")) cmd = false;
-			else if (k.equalsIgnoreCase("command")) cmd = true;
-			else throw new EditError("kind is table or command, not " + k);
+			cmd = k.equalsIgnoreCase("command");
+			proc = k.equalsIgnoreCase("procedure");
+			if (!cmd && !proc && !k.equalsIgnoreCase("table")) throw new EditError("kind is table, command or procedure, not " + k);
+			if (src != null && (cmd != (src.kind == 7) || proc != (src.kind == 5))) throw new EditError("a copy is of the kind of table it copies: leave kind out");
 		}
 		String name = null, qualified = null, text = null;
-		Object dataFields = null, conn = null;
+		Object dataFields = null, conn = null, params = null;
 		boolean hasConn = false;
 		for (Map.Entry<String, Object> x : values.entrySet()) {
 			String k = x.getKey();
@@ -213,8 +214,15 @@ public final class TableHandlers {
 			else if (k.equalsIgnoreCase("DataFields")) dataFields = v;
 			else if (k.equalsIgnoreCase("ConnectionInfo")) { conn = v; hasConn = true; }
 			else if (k.equalsIgnoreCase("CommandText") && cmd) text = v == null ? null : Val.show(v);
+			else if (k.equalsIgnoreCase("Parameters") && proc) params = v;
 			else if (k.equalsIgnoreCase("Description") || k.equalsIgnoreCase("Alias")) continue;
-			else throw new EditError((cmd ? "CommandTable" : "Table") + " has no property " + k + " that can be set (it has " + (cmd ? COMMAND_KEYS : TABLE_KEYS) + ")");
+			else throw new EditError((cmd ? "CommandTable" : proc ? "Procedure" : "Table") + " has no property " + k + " that can be set (it has " + (cmd ? COMMAND_KEYS : proc ? ProcedureParts.KEYS : TABLE_KEYS) + ")");
+		}
+		if (params != null && src != null) throw new EditError("a copy keeps the procedure's parameters: set Parameters on it in an edit after the copy");
+		List<ProcedureParts.Spec> pspecs = new ArrayList<>();
+		if (params != null) {
+			pspecs = ProcedureParts.specs(params);
+			for (ProcedureParts.Spec s : pspecs) if (s.type == null) throw new EditError("parameter " + s.name + " needs a Type (xsd:string, xsd:long, xsd:decimal, currency, xsd:boolean, xsd:date, xsd:dateTime, ...)");
 		}
 		if (cmd && src == null && (text == null || text.trim().isEmpty())) throw new EditError("a command needs CommandText, its SQL");
 		if (src != null && src.kind == 7 && !same((Report) copy[0], scope)) {
@@ -293,6 +301,26 @@ public final class TableHandlers {
 			if (text != null) t.setCommandText(text);
 			for (QeTree.Node f : t.node.kids(4)) zeroId(f);
 			for (QeTree.Node f : t.node.kids(7)) zeroId(f);
+			if (proc) for (QeTree.Node p : t.node.kids(7)) {
+				Object[] r = ProcedureParts.read(p);
+				if ((Boolean) r[4]) continue;
+				ProcedureParts.Spec s = new ProcedureParts.Spec();
+				s.name = (String) r[0];
+				s.type = (Integer) r[1];
+				pspecs.add(s);
+			}
+		} else if (proc) {
+			List<QeTree.Node> fs = new ArrayList<>();
+			for (FieldSpec f : specs) fs.add(fieldNode(f, null));
+			String nm = procName(name != null ? name : alias);
+			String q = qualified != null ? procName(qualified) : nm;
+			List<String> quals = new ArrayList<>();
+			String[] parts = q.split("\\.", -1);
+			if (parts[parts.length - 1].equals(nm)) for (int i = 0; i < parts.length - 1; i++) quals.add(parts[i]);
+			List<QeTree.Node> ps = new ArrayList<>();
+			ps.add(QeSession.newProcParam(0, ProcedureParts.RETURN, true, 4, 4, false));
+			for (ProcedureParts.Spec s : pspecs) ps.add(ProcedureParts.node(s, null));
+			t = QeSession.newProcedure(0, nm, q, quals, alias, fs, ps);
 		} else {
 			List<QeTree.Node> fs = new ArrayList<>();
 			for (FieldSpec f : specs) fs.add(fieldNode(f, null));
@@ -332,8 +360,16 @@ public final class TableHandlers {
 			}
 		}
 		commit(e, scope, qe);
+		if (proc) {
+			// a parameter of the same name another table of the report has is shared, so a copy within its own report adds none
+			List<String> added = ProcedureParts.addReportParameters(e, e.scope(), pspecs, e.label());
+			if (!added.isEmpty()) e.change(e.label() + ": parameter" + (added.size() > 1 ? "s " : " ") + String.join(", ", added) + " added");
+		}
 		e.change(e.label() + ": added");
 	}
+
+	/** A procedure's name as the database gives it, with its number (";1"). */
+	static String procName(String n) { return n.indexOf(';') >= 0 ? n : n + ";1"; }
 
 	static Object attrsGet(Map<String, Object> m, String k) {
 		if (m == null) return null;
@@ -1346,11 +1382,15 @@ public final class TableHandlers {
 			byte[] h = l.head();
 			if (ids.contains(QeTree.B.s32(h, 4)) || ids.contains(QeTree.B.s32(h, 8))) qe.removeLink(l);
 		}
+		List<String> params = new ArrayList<>();
+		for (QeTree.Node p : qt.node.kids(7)) params.add((String) ProcedureParts.read(p)[0]);
 		QeSession.Ds ds = qe.dsOf(qt);
 		ds.tables.remove(qt);
 		if (ds.tables.isEmpty()) qe.removeDs(ds);
 		commit(e, scope, qe);
 		FormulaHandlers.reload(e);
+		List<String> gone = ProcedureParts.dropReportParameters(e, e.scope(), params, lbl, true);
+		if (!gone.isEmpty()) e.change(lbl + ": parameter" + (gone.size() > 1 ? "s " : " ") + String.join(", ", gone) + " removed with it");
 		java.util.Set<String> refs = new java.util.HashSet<>();
 		for (String n : names) refs.add((t.alias + "." + n).toLowerCase(Locale.ROOT));
 		// a formula naming a field of the table that its field list lacks fails as well (oracle: BOM, Lines.UoM)

@@ -503,17 +503,18 @@ public final class Inspect {
 		j.put("Indexes", new ArrayList<>());
 		if (cmd) j.put("LinkedURI", null);
 		j.put("Name", t.name);
-		if (cmd) {
-			j.put("ParameterFormulas", new ArrayList<>());
+		if (cmd || t.kind == 5) {
+			if (cmd) j.put("ParameterFormulas", new ArrayList<>());
 			List<Object> ps = new ArrayList<>();
 			// the command's parameters (QESession), as report parameters, sorted by name ignoring case
 			List<Report.Parameter> cps = new ArrayList<>();
 			for (String qn : t.commandParameters) {
 				Report.Parameter hit = null;
-				for (Report.Parameter p : r.parameters) if (p.storedProcedure && (qn.equalsIgnoreCase(p.name) || qn.equalsIgnoreCase(p.originalName) || qn.equalsIgnoreCase(p.storedName))) { hit = p; break; }
+				for (Report.Parameter p : r.parameters) if ((p.storedProcedure || p.parameterType == 2) && (qn.equalsIgnoreCase(p.name) || qn.equalsIgnoreCase(p.originalName) || qn.equalsIgnoreCase(p.storedName))) { hit = p; break; }
 				if (hit != null && !cps.contains(hit)) cps.add(hit);
 			}
-			cps.sort((a, b) -> String.CASE_INSENSITIVE_ORDER.compare(shownName(a), shownName(b)));
+			// a procedure's in its own order, as Parameters is given
+			if (cmd) cps.sort((a, b) -> String.CASE_INSENSITIVE_ORDER.compare(shownName(a), shownName(b)));
 			for (Report.Parameter p : cps) {
 				Obj x = parameter(r, p);
 				x.remove("DynamicPickList"); // not listed for a command's parameter

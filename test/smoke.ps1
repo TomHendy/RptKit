@@ -1,7 +1,8 @@
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
 # adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
-# adds a command and changes its SQL, reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
-# Crystal Reports could not open, fails, writes nothing and says why.
+# adds a command and changes its SQL, adds a stored procedure and moves it to another with a new parameter, reads the
+# edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports
+# could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
 # Works in a temporary folder and prints PASS or what failed.
@@ -77,6 +78,11 @@ try {
 	Run 'edit: commands' @('edit', "$tmp\grouped.rpt", (Join-Path $PSScriptRoot 'commands.json'), "$tmp\command.rpt") | Out-Null
 	$command = Run 'inspect' @('inspect', "$tmp\command.rpt", 'table:Recent', '1')
 	if ($command -notmatch [regex]::Escape('"CommandText": "SELECT Country, MAX(OrderDate) AS OrderDate FROM Orders GROUP BY Country"')) { throw "FAIL: the command's new SQL was not read back" }
+
+	# A stored procedure, moved to another that takes a new parameter.
+	Run 'edit: procedures' @('edit', "$tmp\grouped.rpt", (Join-Path $PSScriptRoot 'procedures.json'), "$tmp\procedure.rpt") | Out-Null
+	if ((Run 'inspect' @('inspect', "$tmp\procedure.rpt", 'table:Sales', '2')) -notmatch [regex]::Escape('"(ParameterField @Since)"')) { throw "FAIL: the procedure's new parameter was not read back" }
+	if ((Run 'inspect' @('inspect', "$tmp\procedure.rpt", 'parameter:@Since', '1')) -notmatch '"ParameterType": "StoredProcedureParameter"') { throw "FAIL: the procedure's report parameter was not read back" }
 
 	# An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 	$parameter = Join-Path $tmp 'parameter.json'

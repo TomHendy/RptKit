@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
 # adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
-# adds a command and changes its SQL, reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
-# Crystal Reports could not open, fails, writes nothing and says why.
+# adds a command and changes its SQL, adds a stored procedure and moves it to another with a new parameter, reads the
+# edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports
+# could not open, fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -51,6 +52,11 @@ grep -q '"SectionName": "CountryHeaderSection1"' "$tmp/chart.txt" || fail "the c
 # A command, and its SQL changed.
 "$rptkit" edit "$tmp/grouped.rpt" "$here/commands.json" "$tmp/command.rpt" > "$tmp/commands.txt" 2>&1 || { cat "$tmp/commands.txt" >&2; fail "edit: commands"; }
 "$rptkit" inspect "$tmp/command.rpt" table:Recent 1 | grep -q '"CommandText": "SELECT Country, MAX(OrderDate) AS OrderDate FROM Orders GROUP BY Country"' || fail "the command's new SQL was not read back"
+
+# A stored procedure, moved to another that takes a new parameter.
+"$rptkit" edit "$tmp/grouped.rpt" "$here/procedures.json" "$tmp/procedure.rpt" > "$tmp/procedures.txt" 2>&1 || { cat "$tmp/procedures.txt" >&2; fail "edit: procedures"; }
+"$rptkit" inspect "$tmp/procedure.rpt" table:Sales 2 | grep -q '"(ParameterField @Since)"' || fail "the procedure's new parameter was not read back"
+"$rptkit" inspect "$tmp/procedure.rpt" parameter:@Since 1 | grep -q '"ParameterType": "StoredProcedureParameter"' || fail "the procedure's report parameter was not read back"
 
 # An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 echo '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' > "$tmp/parameter.json"

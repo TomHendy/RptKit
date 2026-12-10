@@ -392,6 +392,17 @@ public final class QeSession {
 			rebuild();
 		}
 
+		/** Replaces a stored procedure's parameter records: the fields, s32 count, the parameters, the end. */
+		public void setParams(List<QeTree.Node> ps) {
+			List<Object> r = new ArrayList<>();
+			for (Object o : rest) if (o instanceof QeTree.Node && ((QeTree.Node) o).tag == 4) r.add(o);
+			r.add(QeTree.s32(ps.size()));
+			r.addAll(ps);
+			r.add(PROC_END.clone());
+			rest = r;
+			rebuild();
+		}
+
 		/** A command's text: the str after its parameters (s32 0, str text, the end). */
 		public void setCommandText(String text) {
 			Object last = rest.get(rest.size() - 1);
@@ -464,10 +475,45 @@ public final class QeSession {
 		return new Table(n);
 	}
 
+	/** A stored procedure's record ends so, after its parameters, in every file seen (designer and runtime). */
+	static final byte[] PROC_END = hexBytes("00000000000000010000000001000000000100000000010000000000000000010000000000");
+
+	/** After a parameter's type: u16 0 and its empty value record 15; then s32 2 for a Unicode string, else 0. */
+	static final byte[] PARAM_VALUE = hexBytes("0000d80f000000100f0f0f0fd7030f0f0f09030303030303");
+	public static final int PARAM_VALUE_LENGTH = 24;
+	static final byte[] PARAM_END = hexBytes("000000000000000000000000000000000000000100d8210000001021212121f92d212121272d2d2d2d2d2d000000000000000000000001000001000000000000000000000001");
+
+	/**
+	 * A stored procedure's parameter record: s32 id, str name, str "", s32 direction (1 in, 4 the return value),
+	 * s32 type, s32 length, s32 0x10000 (0 for the return value), then the empty values (oracle: the runtime's
+	 * Procedure added on a live connection, string, number, date, bit and Unicode parameters).
+	 */
+	public static QeTree.Node newProcParam(int id, String name, boolean ret, int type, int length, boolean unicode) {
+		QeTree.Node n = new QeTree.Node(0xf0, 7, 0x0902);
+		n.items.add(QeTree.B.cat(QeTree.s32(id), QeTree.str(name), QeTree.str(""), QeTree.s32(ret ? 4 : 1), QeTree.s32(type), QeTree.s32(length),
+				QeTree.s32(ret ? 0 : 0x10000), PARAM_VALUE, QeTree.s32(unicode ? 2 : 0), PARAM_END));
+		return n;
+	}
+
+	/** A new stored procedure record (kind 5): its fields, s32 count, @RETURN_VALUE and the parameters, the end. */
+	public static Table newProcedure(int id, String name, String qualified, List<String> qualifiers, String alias, List<QeTree.Node> fields, List<QeTree.Node> params) {
+		QeTree.Node n = new QeTree.Node(0xf0, 3, 0x0902);
+		QeTree.Out o = new QeTree.Out();
+		o.s32(id).str(name).str("").str(qualified).s32(qualifiers.size());
+		for (String q : qualifiers) o.str(q);
+		o.s32(5).str(alias).s32(0).s32(fields.size());
+		for (QeTree.Node f : fields) o.node(f);
+		o.s32(params.size());
+		for (QeTree.Node p : params) o.node(p);
+		o.bytes(PROC_END.clone());
+		n.items.addAll(o.done());
+		return new Table(n);
+	}
+
 	/**
 	 * A copy of a table record under another alias (ids set by renumber), in the form the runtime writes it: fields of
 	 * seven values (a designer file's extra bytes go), and a table's 20 zero bytes or a command's s32 0, str text and 8
-	 * zero bytes at the end. A command's parameters are kept as they are.
+	 * zero bytes at the end. A command's or stored procedure's parameters are kept as they are.
 	 */
 	public static Table copyTable(Table t, String alias) {
 		QeTree.Node n = t.node.copy();
@@ -482,6 +528,11 @@ public final class QeSession {
 				r.add(QeTree.s32(ps.size()));
 				for (QeTree.Node pn : ps) r.add(param7(pn));
 				r.add(QeTree.B.cat(QeTree.s32(0), QeTree.str(text), new byte[8]));
+			} else if (c.kind() == 5) {
+				List<QeTree.Node> ps = n.kids(7);
+				r.add(QeTree.s32(ps.size()));
+				r.addAll(ps);
+				r.add(PROC_END.clone());
 			} else r.add(new byte[20]);
 			c.rest = r;
 			c.rebuild();

@@ -284,7 +284,7 @@ By kind:
 | `summary` | new | `values.SummarizedField`, `values.Operation`, and `values.Group` (a number; leave it out for a grand total). |
 | `sort` | new, `sort` (last) or `sort:<n>` (that place among the record sorts) | `values.SortField` (required) and `values.Direction` (`AscendingOrder` by default). |
 | `group` | new, `group` (last, the innermost) or `group:<n>` (that place; the groups from there on move down a number) | `values.ConditionField` (required), `values.Sort.Direction` (`AscendingOrder`, the default, or `DescendingOrder`) and, on a date, time or date-time field, `values.Options.DateCondition` (see [Date groups](#date-groups)). Its other settings are set on `group:<n>` once it is added. |
-| `table` | new, or `"copy": "table:<other>"` | `"kind"`: `table` (a table or view, the default) or `command`. `values.DataFields` (the fields), `Name`, `QualifiedName`, a command's `CommandText`, and the connection: `"connection": "table:<other>"` or `values.ConnectionInfo` (see [Adding a table](#adding-a-table)). |
+| `table` | new, or `"copy": "table:<other>"` | `"kind"`: `table` (a table or view, the default), `command` or `procedure`. `values.DataFields` (the fields), `Name`, `QualifiedName`, a command's `CommandText`, a stored procedure's `Parameters`, and the connection: `"connection": "table:<other>"` or `values.ConnectionInfo` (see [Adding a table](#adding-a-table)). |
 | `sqlexpression` | new or a copy | `values.Text` (the SQL), `values.Type` and `values.Length` (see [SQL Expressions](#sql-expressions)). |
 | `section` | new | `"area": "<area name>"` (required) and `"index"` (its place in the area, last by default). `Height` defaults to 288. Other `values` are `Format.*`. |
 | `object` | `"copy": "object:<other>"`, or `"kind"`: `field`, `text`, `fieldheading`, `box`, `line`, `chart`, `picture` or `flash` | `"section"` (required for a new object; a copy goes where the original is unless given). `values`: `Left`, `Top`, `Width`, `Height`, and anything `set` takes. `field`: `"Field": "{@total}"` (any field, summary, special field or group name field; a BLOB field becomes a picture, see [Pictures and subreports](#pictures-and-subreports)). `text`: `"Text": "line 1\nline 2"`, or `"Paragraphs"` for formatting inside the text (see [Text objects](#text-objects)). `fieldheading`: a field's heading, tied to the field object (or BLOB field object) named by `"FieldObjectName"`; its `Text` is the field's name unless given. New lines and boxes get a single line style. A line or box can end in another section with `EndSectionName`. `picture`, `flash`: `"file"` (see [Pictures and subreports](#pictures-and-subreports)). A copy of a subreport object is a subreport of its own: `"subreport"` names it. `chart`: see [New charts](#new-charts). New cross-tabs and subreports are the designer's. |
@@ -355,7 +355,7 @@ A parameter is added with `add`, changed with `set` and removed with `remove`. I
 - `Name` renames it (see [Renaming](#renaming)).
 - `inspect` shows a time as a date-time on 1970-01-01.
 - **A new parameter**, `{"add": "parameter:Since", "values": {"Type": "xsd:date", "Description": "Orders since", "IsOptionalPrompt": true}}`, takes `Type` (`xsd:string` when left out), `Description`, `AllowCustomCurrentValues` (`true` by default), `AllowMultiValue`, `AllowNullValue`, `ValueRangeKind`, `EditMask`, `IsOptionalPrompt` (taken only when it is added), `DefaultValues`, `MinimumValue`, `MaximumValue` and `InitialValues`. It goes last in its report's parameters and prompts, with a prompt group of its own (`Since Prompt Group`), as Crystal's runtime adds one. A name is refused when the report has a parameter of that name in any case ("The parameter field already exists."), when it is empty or has `{` or `}`; `ValueRangeKind` `DiscreteAndRange` needs `AllowMultiValue`. A new parameter has no value yet: see [Saved data](#saved-data) before a selection or object uses it.
-- **Removing a parameter** takes it and its prompt away; the prompt ids that follow are numbered again, and a report left without parameters loses its prompts. A parameter that a formula, condition formula, selection, field or text object, sort, group, summary or subreport link uses cannot be removed ("Field is in use", with what uses it), nor can a command's or stored procedure's parameter. Its saved value goes with the saved data.
+- **Removing a parameter** takes it and its prompt away; the prompt ids that follow are numbered again, and a report left without parameters loses its prompts. A parameter that a formula, condition formula, selection, field or text object, sort, group, summary or subreport link uses cannot be removed ("Field is in use", with what uses it), nor can a command's or stored procedure's parameter (a procedure's goes when it leaves its `Parameters`, see [Stored procedures](#stored-procedures)). Its saved value goes with the saved data.
 - Not possible in RptKit: limits on time and date-time parameters, a date limit set back to `null`, limits on a command's or stored procedure's parameter, initial values of string and Boolean parameters, `IsOptionalPrompt` once it is added, `DefaultValueSortOrder`, `DefaultValueDisplayType`, and dynamic or cascading pick lists. `inspect` shows them all, including `DynamicPickList`.
 
 ## Text objects
@@ -763,9 +763,11 @@ Crystal Reports reads gradient fills back, and its chart engine's own export of 
 | `Alias` | Renames the table in the report and in the formulas, fields, links and selections that use it. |
 | `DataFields` | The table's fields, given as a whole list, as the designer's Verify Database sets them (see [Fields](#fields-verify-database)). |
 | `CommandText` | A command's SQL, as the designer's Edit Command sets it. |
+| `Parameters` | A stored procedure's parameters, given as a whole list, as the procedure has them (see [Stored procedures](#stored-procedures)). |
 
 Rules:
 - Change `Alias` in an edit of its own, before any other change to that table, and `DataFields` in an edit of its own.
+- A stored procedure's `Name` and `QualifiedName` take its number, `;1`, when they are given without one.
 - `CommandText` is set on one command at a time, not on `table:*`. The parameters it names (`{?name}`) must be the command's own: a new command parameter is made in the designer. The command keeps its fields, so SQL that returns other columns needs a `DataFields` edit too. The saved data is left out.
 - Setting a connection property the connection does not have adds it, with a `(added)` note in the change line. `true` and `false` are stored as yes/no values, anything else as text.
 - A table keeps its fields unless `DataFields` is set.
@@ -781,7 +783,7 @@ Rules:
 
 ### Adding a table
 
-`{"add": "table:<alias>", ...}` adds a table, view or command (the designer's Database Expert). The database is not opened, so its fields are given:
+`{"add": "table:<alias>", ...}` adds a table, view, command or stored procedure (the designer's Database Expert). The database is not opened, so its fields are given:
 
 ```json
 [
@@ -792,17 +794,43 @@ Rules:
     "CommandText": "SELECT CustomerID, MAX(OrderDate) AS LastDate FROM Orders GROUP BY CustomerID",
     "DataFields": [{"Name": "CustomerID", "Type": "xsd:long"}, {"Name": "LastDate", "Type": "xsd:dateTime"}]}},
   {"add": "link", "values": {"SourceTableAlias": "Customers", "TargetTableAlias": "Payments", "JoinOperator": "LeftOuter",
-    "FieldLinks": [{"FromField": "{Customers.CustomerID}", "ToField": "{Payments.CustomerID}"}]}}
+    "FieldLinks": [{"FromField": "{Customers.CustomerID}", "ToField": "{Payments.CustomerID}"}]}},
+  {"add": "table:Sales", "kind": "procedure", "connection": "table:Customers", "values": {"Name": "sp_Sales", "QualifiedName": "Sales.dbo.sp_Sales",
+    "DataFields": [{"Name": "City", "Type": "xsd:string", "Length": 102}, {"Name": "Amount", "Type": "currency"}],
+    "Parameters": [{"Name": "@Country", "Type": "xsd:string", "Length": 102}, {"Name": "@Since", "Type": "xsd:dateTime"}]}}
 ]
 ```
 
 - The alias is the target's name. A table's `Name` defaults to the alias, and its `QualifiedName` to its `Name`. Give the `QualifiedName` in the form the report's other tables use (`Sales.dbo.Payments`): its qualifiers are taken from it.
 - A command is named `Command` in the database, as the designer names it, and needs `CommandText`.
+- A stored procedure's `Name` (the alias by default) and `QualifiedName` get its number, `;1`, when they lack one: `sp_Sales;1`. Its `Parameters` are listed under [Stored procedures](#stored-procedures); one it lacks has none.
 - `DataFields` is required for a new table (see [Fields](#fields-verify-database)).
 - The connection is, in order: the one of the table that `"connection": "table:<alias>"` names (`subreport:<Name>/table:<alias>` for one in a subreport); `values.ConnectionInfo`; the copied table's; or the report's first table's. A new table joins a connection of the report that has the same driver, server and database (main report and subreports alike), so a later connection change must name every table on it. It goes last on its connection.
 - `values.ConnectionInfo` makes a new connection: `{"UserName": "sa", "Attributes": {"Database DLL": "crdb_odbc.dll", "Server Type": "ODBC (RDO)", "Server Name": "ShopDSN", "DSN": "ShopDSN", "Database": "Shop", "UseDSNProperties": false}}`. Copy the attributes from `inspect table:<alias> 2` on a report that uses that kind of connection. This is how a table goes into a report made with `new`.
-- `"copy": "table:<other>"` copies a table with its fields and connection. `values` change the copy, so `DataFields` there keeps the copied fields' types and lengths for the names it lists. A command with parameters is copied only within its own report.
-- Removing a table takes its fields, its joins and what shows its fields (field objects and their headings, with warnings); the formulas that used it stop compiling, with a warning for each. A subreport link from one of its fields goes with the `Pm-` parameter it made and its selection clause; a link to a parameter the subreport had stops the removal.
+- `"copy": "table:<other>"` copies a table with its fields and connection. `values` change the copy, so `DataFields` there keeps the copied fields' types and lengths for the names it lists. A command with parameters is copied only within its own report. A stored procedure's copy keeps its parameters (set `Parameters` on it in a later edit); in another report, they are added to that report's parameters.
+- Removing a table takes its fields, its joins and what shows its fields (field objects and their headings, with warnings); the formulas that used it stop compiling, with a warning for each. A subreport link from one of its fields goes with the `Pm-` parameter it made and its selection clause; a link to a parameter the subreport had stops the removal. A stored procedure's or command's parameters go with it, unless another table of the report has a parameter of the same name; the formulas that used them stop compiling, with warnings.
+
+### Stored procedures
+
+A stored procedure's parameters are given by hand, as its fields are: `Parameters` on `add table` (with `"kind": "procedure"`) or `set table:<alias>`, as a whole list in the procedure's order. A parameter is `{"Name", "Type", "Length", "Unicode", "AllowNullValue"}`, or just its name when the procedure already has it:
+
+```json
+{"set": "table:Sales", "values": {"Name": "sp_Sales2", "QualifiedName": "Sales.dbo.sp_Sales2", "Parameters": [
+  "@Country",
+  {"Name": "@Since", "Type": "xsd:dateTime"},
+  {"Name": "@Region", "Type": "xsd:string", "Length": 42, "Unicode": true}
+]}}
+```
+
+- This is what the designer reads from the database when a procedure is moved to another (Set Datasource Location) or verified: a parameter not in the list is removed, a new one is added, one the procedure has keeps its settings unless they are given. The fields stay, so a procedure that returns other columns needs a `DataFields` edit of its own.
+- `Type` is a database type, as in `DataFields`: `xsd:long`, `xsd:short`, `xsd:decimal`, `currency`, `xsd:boolean`, `xsd:date`, `xsd:dateTime` or `xsd:string`. A string needs `Length`: in bytes, two for each character and two for the end (102 for a `varchar(50)`); `Unicode` is `true` for an `nvarchar`. Other types have a fixed length. A time parameter is refused: Crystal Reports does not add a procedure that has one.
+- Each parameter is also a report parameter of the same name, a `StoredProcedureParameter` (`inspect parameter:@Country`): every number type is a Number, and nulls are allowed unless `AllowNullValue` is `false`. Its prompt, default values and other settings are then set on `parameter:<name>`, as [Parameters](#parameters) says for a procedure's parameter.
+- Procedures and commands of a report or subreport that have a parameter of the same name share one report parameter, so its type must be the same. A name the report already uses for a parameter of its own is refused.
+- A removed parameter's report parameter goes when no other table has it; the formulas that used it stop compiling, with a warning for each. One that a subreport link sets is refused.
+- A `Type` that would make the report parameter another type (a Number made a String) is refused; a change between number types, or of `Length` or `Unicode`, is made.
+- `@RETURN_VALUE`, the procedure's return value, is not listed: every procedure has it.
+- One procedure at a time: `Parameters` cannot be set on `table:*`. `Alias` and `DataFields` cannot be set with it.
+- When the report reads the procedure, the saved data is left out.
 
 ### Fields (Verify Database)
 
@@ -867,7 +895,7 @@ The saved data is kept through changes to layout and formatting, most formula, t
 - a formula the report uses that no longer compiles, or that uses itself, and a new type for a formula a subreport link is on;
 - `AllowMultiValue` on a parameter with current values, and a parameter without current values that an edit puts to use: in a selection, a field or text object (itself or through formulas), a formula a group, sort, summary or running total reads, or a condition formula ("Some parameters are missing values"). A name in a comment or a string does not count, nor does a formula nothing shows;
 - page header and footer sections taller than the page's printable height ("Page size overflow.");
-- joins that differ, at the save, from the report's joins as it was opened, and a command's new SQL;
+- joins that differ, at the save, from the report's joins as it was opened, a command's new SQL, and new `Parameters` on a stored procedure the report reads;
 - a group added or removed, or put on another field; a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
 - a new chart, removing a chart or cross-tab, a change to a formula a chart or cross-tab uses, removing a formula the report shows, and removing a summary the saved totals hold (Crystal Reports works the saved totals out again for these, which RptKit cannot do);
 - a copied subreport in a section that shows, a new subreport link with `SubreportFieldName` (on some reports any new link), and removing a link whose parameter the subreport still uses;
@@ -992,7 +1020,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
   - picture and texture fills, and highlights with a condition other than "is equal to";
   - the chart object's `Name` and the settings not listed under [Charts](#charts), and in a report with saved records its `Width`, `Height` and `Format.EnableSuppress`.
 - **Cross-tabs:** see [Cross-tabs](#cross-tabs). Rows and columns cannot be in specified order or hierarchical.
-- **Tables:** a new parameter in a command's SQL; stored procedures; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
+- **Tables:** a new parameter in a command's SQL; a stored procedure's parameter made another report type (a Number made a String) and time parameters; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
 - **Report settings:** `EnableSaveDataWithReport`; `EnableSelectDistinctRecords` over a connection other than ODBC, JDBC or an OLE DB provider; `InitialReportPartName` in a report the designer saved; `DissociatePageSizeAndPrinterPaperSize` on a report with no page record; and, on a few reports, a settings record in a layout RptKit does not know (the error says so).
 - **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it (see [Saving](#saving)).
 - **Lists:** a list is changed item by item or, for the lists named under [Property paths and values](#property-paths-and-values), given whole. Other lists cannot be made longer.
@@ -1148,7 +1176,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
 
 #### Connections, locations, joins and subreport links
 
-- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, the location (`Name`, `QualifiedName`), and a command's `CommandText` (only its text changes in the file, so a service that logs on table by table still connects). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
+- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, the location (`Name`, `QualifiedName`), a command's `CommandText` (only its text changes in the file, so a service that logs on table by table still connects), and a stored procedure's `Parameters` (its parameter records, then the report parameters and prompts, as the runtime writes them when it adds the procedure; checked against the runtime's own adds and location changes, and run against a database). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
 - **link:** `set link:<n>` (`JoinOperator`, `EnforceJoin`, `FieldLinks` as a list, `FieldLinks[i].LinkOperator`, `.FromField`, `.ToField`), `add link`, `remove link:<n>`. The joins are numbered lowest record id first. A field is taken by its name in the join's own table, and a `FieldLinks` list given keeps the join's other field links.
 - **subreportlink:** `add subreportlink:<subreport>` with `MainReportFieldName` (a formula, parameter or database field the main report reads), and `SubreportFieldName` (a formula, parameter or database field of the subreport; a field it does not read yet is read from then on) or `LinkedParameterName`; `remove subreportlink:<subreport>/<n>`; `set` `SubreportFieldName`. The `Pm-` parameter, its prompt, the link and the record selection are written as Crystal Reports writes them (a formula evaluated while printing is selected on in the group selection). Removing a link takes its clause out of the selection's top `And` chain; a clause inside an `Or` or `If` stays, and a selection that no longer compiles is left as it is, with a "still uses" warning.
 

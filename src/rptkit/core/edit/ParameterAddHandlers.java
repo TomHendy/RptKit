@@ -118,6 +118,61 @@ final class ParameterAddHandlers {
 		e.change(e.label() + ": added");
 	}
 
+	/**
+	 * A parameter of a stored procedure, as the runtime adds it with the procedure: a 122 of parameter type 2 with no
+	 * prompt text, the type's range after its value type (a number's 3.4E38 and -3.4E38, a string's length up to
+	 * 65534), no limits of any type (0xFF), nulls allowed unless said otherwise, and [16] 0; its MetaObject without the panel properties or default
+	 * values, its prompt group hidden, and its prompt without limits (oracle: Procedure added on a live connection,
+	 * string, number, currency, date, date-time and bit parameters).
+	 */
+	static void addStored(Edit e, Report scope, String name, int vt, boolean nulls) throws EditError {
+		String meta = guid(), group = guid();
+		byte[] flags = new byte[17];
+		flags[0] = 2;
+		flags[2] = (byte) (nulls ? 1 : 0);
+		flags[8] = 1;
+		byte[] o122 = Bytes.cat(LinkHandlers.u16(nextId(e.doc)), Bytes.str(""), LinkHandlers.hex("0000000000010000ffff"), new byte[] {(byte) vt},
+				new byte[4], storedRange(vt), Bytes.str(""), LinkHandlers.hex(LinkHandlers.repeat("ff", 32)), flags, Bytes.str(name),
+				LinkHandlers.hex("0000000000000000000000000100"), Bytes.str("crobj://" + meta), new byte[4]);
+		try {
+			Records rs = e.doc.contents(scope);
+			insert(e, scope, rs, name, vt, o122);
+			rs.changed();
+		} catch (IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		List<rptkit.core.Report.Segment> pm = ParameterHandlers.promptSegments(e.doc, scope);
+		if (pm.isEmpty()) {
+			newPromptManager(e, scope);
+			pm = ParameterHandlers.promptSegments(e.doc, scope);
+		}
+		if (pm.size() < 3) throw new EditError(e.label() + ": the report's PromptManager is not in the form known (use the Crystal Reports designer)");
+		String n = ParameterHandlers.esc(name), type = ParameterHandlers.TYPE_XML[ParameterHandlers.typeIndex(vt)];
+		LinkHandlers.appendMeta(pm.get(0), a -> storedMeta(a, meta, group, n, type));
+		for (int seg = 1; seg <= 2; seg++) {
+			boolean full = seg == 1;
+			LinkHandlers.appendMeta(pm.get(seg), a -> groupMeta(a, group, n, vt, type, "", nulls, false, 0, true, "", false, full)
+					.replace("<Name>Hidden</Name><Value VariantType=\"Boolean\">0</Value>", "<Name>Hidden</Name><Value VariantType=\"Boolean\">-1</Value>")
+					.replaceFirst("<Min>[^<]*</Min><Max>[^<]*</Max>", ""));
+		}
+		FormulaHandlers.reload(e);
+	}
+
+	/** The 16 bytes after a stored procedure parameter's value type: its largest value, then its smallest. */
+	static byte[] storedRange(int vt) {
+		if (vt == 6 || vt == 7) return LinkHandlers.hex("47efffffe0000000c7efffffe0000000");
+		if (vt == 11) return LinkHandlers.hex("40efffc0000000000000000000000000");
+		return new byte[16];
+	}
+
+	static String storedMeta(int a, String meta, String group, String n, String type) {
+		return "<MetaObject xsi:type=\"CRMetaObject\" id=\"" + a + "\"><ID>crobj://" + meta + "</ID><Desc>" + n + "</Desc><Type>Parameter</Type><Properties>"
+				+ "<Property><Name>Boolean_MutuallyExclusiveGroup</Name><Value VariantType=\"Boolean\">0</Value></Property>"
+				+ "<Property><Name>Boolean_PartOfGroup</Name><Value VariantType=\"Boolean\">0</Value></Property></Properties>"
+				+ "<Object xsi:type=\"Parameter\" id=\"" + (a + 1) + "\"><Name>" + n + "</Name><ValueType>" + type + "</ValueType><PromptGroupRef>crobj://" + group
+				+ "</PromptGroupRef></Object></MetaObject>";
+	}
+
 	/** The 32 bytes after the edit mask: 0xFF but for a date's, time's or date-time's unset limits (1899-12-30, midnight). */
 	static byte[] limits(int vt) {
 		byte[] b = LinkHandlers.hex(LinkHandlers.repeat("ff", 32));
@@ -308,6 +363,12 @@ final class ParameterAddHandlers {
 		if (rec == null) throw new EditError(e.label() + ": the parameter's record was not found");
 		String user = user(e, scope, p);
 		if (user != null) throw new EditError(e.label() + ": Field is in use (" + user + ").");
+		drop(e, scope, p, rec);
+		e.change(e.label() + ": removed");
+	}
+
+	/** Takes a parameter's 122 and its PromptManager entries away, whatever uses it. */
+	static void drop(Edit e, Report scope, Report.Parameter p, Rec rec) throws EditError {
 		if (e.doc.hasSavedData() && (!p.currentValues.isEmpty() || p.savedValues >= 0))
 			e.doc.dropSavedData("the saved value of a removed parameter is not rewritten by RptKit");
 		try {
@@ -325,7 +386,6 @@ final class ParameterAddHandlers {
 		for (rptkit.core.Report.Segment g : pm) g.plain = renumber(g.plain);
 		if (!pm.isEmpty() && !new String(pm.get(0).plain, StandardCharsets.UTF_8).contains("<MetaObject ")) dropPromptManager(e, scope);
 		FormulaHandlers.reload(e);
-		e.change(e.label() + ": removed");
 	}
 
 	/** The ids of a segment again from 1 in document order, as the runtime writes them. */
@@ -398,20 +458,24 @@ final class ParameterAddHandlers {
 		} catch (IOException x) {
 			return "record";
 		}
-		if (scope != e.doc.model) {
-			for (Report.Section s : e.doc.model.sections())
-				for (Report.Obj o : s.objects) {
-					if (o.tag != 163 || o.subreportName == null || !o.subreportName.equalsIgnoreCase(scope.name)) continue;
-					Rec l = LinkHandlers.links260(o);
-					if (l == null) continue;
-					for (Rec k : l.kids) {
-						if (k.tag != 262) continue;
-						byte[] own = new Layered(k.src).own(0);
-						if (own.length >= 2 && Bytes.u16(own, 0) == p.id) return "a subreport link";
-					}
+		return linked(e, scope, p) ? "a subreport link" : null;
+	}
+
+	/** Whether a subreport link of the main report gives the subreport's parameter its value. */
+	static boolean linked(Edit e, Report scope, Report.Parameter p) {
+		if (scope == e.doc.model) return false;
+		for (Report.Section s : e.doc.model.sections())
+			for (Report.Obj o : s.objects) {
+				if (o.tag != 163 || o.subreportName == null || !o.subreportName.equalsIgnoreCase(scope.name)) continue;
+				Rec l = LinkHandlers.links260(o);
+				if (l == null) continue;
+				for (Rec k : l.kids) {
+					if (k.tag != 262) continue;
+					byte[] own = new Layered(k.src).own(0);
+					if (own.length >= 2 && Bytes.u16(own, 0) == p.id) return true;
 				}
-		}
-		return null;
+			}
+		return false;
 	}
 
 	static String low(String s) { return s == null ? "" : s.toLowerCase(Locale.ROOT); }
