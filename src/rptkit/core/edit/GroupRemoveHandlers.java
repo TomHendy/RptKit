@@ -133,7 +133,7 @@ public final class GroupRemoveHandlers {
 			if (head != null) NewObjects.shiftSectionIndexes(e, head[1] + 1, -(head[1] - head[0] + 1));
 			for (int k = gi + 1; k < r.groups.size(); k++)
 				for (Tslv.Record x : rs.group(r.groups.get(k).pair.src)) groupFrom(x, k);
-			pairCount(e, r);
+			pairCount(e, r, -1);
 
 			NewObjects.reload(e);
 			removeSummaries(e, gi);
@@ -268,13 +268,14 @@ public final class GroupRemoveHandlers {
 		l.commit();
 	}
 
-	static void pairCount(Edit e, Report r) throws IOException {
+	/** 102 own [42]: the number of area pairs. */
+	static void pairCount(Edit e, Report r, int by) throws IOException {
 		for (Tslv.Record rec : e.doc.contents(r).list()) {
 			if (rec.tag() != 102) continue;
 			Layered l = new Layered(rec);
 			byte[] b = Bytes.copy(l.own(0));
-			if (b.length > 42 && b[42] != 0) {
-				b[42]--;
+			if (b.length > 42 && (b[42] & 0xff) + by >= 0) {
+				b[42] = (byte) ((b[42] & 0xff) + by);
 				l.setOwn(0, b);
 				l.commit();
 			}

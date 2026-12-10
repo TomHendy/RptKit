@@ -141,7 +141,7 @@ An edit RptKit cannot make (see [Limits](#limits)) is an error that names it and
 
 ### new
 
-`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)), or start from an existing report that already has them. Groups and parameters cannot be added by RptKit (see [Limits](#limits)), so a report that needs them is better started from an existing report that has them, or set up in the designer first.
+`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)) and group on them (see [add](#add)), or start from an existing report that already has them. Parameters cannot be added by RptKit (see [Limits](#limits)), so a report that needs them is better started from an existing report that has them, or set up in the designer first.
 
 ### version
 
@@ -163,7 +163,7 @@ A target is `[subreport:<Name>/]<kind>[:<name>]`.
 | `alert` | its name | ✓ | ✓ | ✓ | ✓ |
 | `link` | its number, from 1 (joins between tables) | ✓ | ✓ | ✓ | ✓ |
 | `subreportlink` | `<subreport>/<number>`, from 1 (main report only; see [Subreport links](#subreport-links)) | ✓ | ✓ | ✓ | ✓ |
-| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | – | ✓ (see [remove](#remove)) |
+| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | ✓ (see [add](#add)) | ✓ (see [remove](#remove)) |
 | `sort` | its number, from 1 (record sorts); `add` takes the place the new one goes, or none for last | ✓ | `Direction` | ✓ | ✓ |
 | `summary` | its number, from 1 | ✓ | ✓ | ✓ | ✓ |
 | `selection` | `record` or `group` (`saveddata` can be read and set, but see [Saved data](#saved-data)) | ✓ (`Text`) | `Text` | | |
@@ -279,6 +279,7 @@ By kind:
 | `customfunction` | new or a copy | Give `Text`, the whole function, and `Syntax` (`Crystal`, `Basic`). Main report only. |
 | `summary` | new | `values.SummarizedField`, `values.Operation`, and `values.Group` (a number; leave it out for a grand total). |
 | `sort` | new, `sort` (last) or `sort:<n>` (that place among the record sorts) | `values.SortField` (required) and `values.Direction` (`AscendingOrder` by default). |
+| `group` | new, `group` (last, the innermost) or `group:<n>` (that place; the groups from there on move down a number) | `values.ConditionField` (required) and `values.Sort.Direction` (`AscendingOrder`, the default, or `DescendingOrder`). Its other settings are set on `group:<n>` once it is added. |
 | `table` | new, or `"copy": "table:<other>"` | `"kind"`: `table` (a table or view, the default) or `command`. `values.DataFields` (the fields), `Name`, `QualifiedName`, a command's `CommandText`, and the connection: `"connection": "table:<other>"` or `values.ConnectionInfo` (see [Adding a table](#adding-a-table)). |
 | `sqlexpression` | new or a copy | `values.Text` (the SQL), `values.Type` and `values.Length` (see [SQL Expressions](#sql-expressions)). |
 | `section` | new | `"area": "<area name>"` (required) and `"index"` (its place in the area, last by default). `Height` defaults to 288. Other `values` are `Format.*`. |
@@ -296,6 +297,8 @@ A copy comes from the same report or subreport as the target. Only an alert can 
 - A section can only be removed while its area has another section. Its objects go with it.
 - Removing a group takes its header and footer with their objects, its summaries, its group name field, and the field objects and headings elsewhere that show them; the later groups move up a number. A running total that reset or was evaluated on the group no longer does, with a warning. A formula or condition formula that used one of its summaries or its name keeps its text but no longer compiles, as in the designer, and a warning names it. Formulas, summaries and database fields that only the group used are no longer read. The saved data goes, with a warning.
 - A group cannot be removed while a text shows one of its summaries or its name, while a chart or cross-tab outside it uses them, or while a later group has a Top N, group name or sort formula of its own, or is sorted by a summary.
+
+Adding a group gives it a header and a footer, named after its field as the designer names them (`{Orders.Country}` gets `CountryHeader` and `CountryFooter`, `CountryHeader1` when that is taken), with one empty section of 250 twips each (`CountryHeaderSection1`). Nothing is placed in them: add a field object of the group's name (`"Field": "GroupName ({Orders.Country})"`) or its summaries there. The groups from its place on move down a number, with their summaries, running totals and names. A record sort on the same field goes, as in the designer. A database field the report does not read yet is read from then on, and a formula grouped on is worked out with what it reads. The saved data goes, with a warning.
 
 ## Condition formulas
 
@@ -829,7 +832,7 @@ The saved data is kept through changes to layout and formatting, most formula, t
 - `AllowMultiValue` on a parameter with current values, and a parameter without current values that an edit puts to use: in a selection, a field or text object (itself or through formulas), a formula a group, sort, summary or running total reads, or a condition formula ("Some parameters are missing values"). A name in a comment or a string does not count, nor does a formula nothing shows;
 - page header and footer sections taller than the page's printable height ("Page size overflow.");
 - joins that differ, at the save, from the report's joins as it was opened;
-- a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
+- a group added or removed, or put on another field; a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
 - a new chart, removing a chart or cross-tab, a change to a formula a chart or cross-tab uses, removing a formula the report shows, and removing a summary the saved totals hold (Crystal Reports works the saved totals out again for these, which RptKit cannot do);
 - a copied subreport in a section that shows, a new subreport link with `SubreportFieldName` (on some reports any new link), and removing a link whose parameter the subreport still uses;
 - a change of `EnableAsyncQuery`, `EnableUseCaseInsensitiveSQLData` or `EnableUseIndexForSpeed`, and of `EnableSelectDistinctRecords` where it is saved (an edit turned back before the save keeps the data);
@@ -932,7 +935,7 @@ Not checked, or not measured:
 RptKit never reads the database and never draws a report: see a change in the Crystal Reports designer, or run it on the server. These are made in the designer; an edit that asks for one fails with an error ending `(use the Crystal Reports designer)`, and nothing is written.
 
 - **Report logic:**
-  - adding groups; adding or removing parameters; removing a group that a text, chart or cross-tab elsewhere, or a later group's own formula or summary sort, depends on;
+  - adding or removing parameters; adding a group before, or removing a group before, one that has a Top N, group name or sort formula of its own or is sorted by a summary; removing a group that a text, chart or cross-tab elsewhere depends on;
   - a group's date settings and condition formulas; a group's field in specified order or hierarchical grouping, or changed between a date, time or date-time field and another; a sort's field once it is added;
   - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt`, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
   - a group sort on a summary the report does not have yet, or on another group's summary;
@@ -1085,6 +1088,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
 - A new text of another type for a formula a Sum, Average (and the like) summary or running total is on turns it into a Count. Removing a formula also removes the summaries of it and the objects that show them (one warning lists them); a running total on it refuses the removal.
 - **selection:** `set selection:record`, `selection:group`, `selection:saveddata` `Text`. A database field the report does not read yet is read from then on.
 - **sort:<n>:** `Direction` (`AscendingOrder`, `DescendingOrder`). `add sort` (last) or `add sort:<n>` (in that place) takes `SortField` and `Direction` (ascending when left out); `remove sort:<n>`. A field already sorted on or grouped on gives "The sorting already exists"; a parameter, memo, BLOB, summary, running total, special field or a formula that is not worked out record by record gives "Cannot sort on the field." A database field the report does not read yet is read from then on.
+- **add group[:<n>]:** `ConditionField` and `Sort.Direction` (`AscendingOrder` or `DescendingOrder`), as the Group Expert adds one. It is refused on a parameter, memo, BLOB or a formula that is not worked out record by record ("Cannot group on the given group condition field."), on a field already grouped on ("The grouping already exists."), and before a group that has a Top N, group name or sort formula of its own, or is sorted by a summary.
 - **group:<n>:** `ConditionField` changes the field the group is on, keeping its sort, options and sections. A record sort on that field goes, as in the designer. It is refused on a parameter, memo, BLOB or a formula that is not worked out record by record ("Cannot group on the given group condition field."), on a group in specified order or hierarchical, and between a date, time or date-time field and another. Formulas that summarize or name the old group (`Sum ({x}, {old})`, `GroupName ({old})`) stop compiling, with a warning for each; change them to the new field first when a text object shows one (see the save below). The saved data goes. It also takes `Sort.Direction` (the same two, `NoSort` and `SpecifiedOrder`), the named groups (`Options.SpecifiedValueFilters`, whole or one by one, `Options.UnspecifiedValuesType`, `Options.UnspecifiedValuesName`) and hierarchical grouping (`Options.HierarchicalOptions.ParentIDField`, `.GroupIndent`, or `null`). The group's order formula is written again from its named groups.
 - **parameter:**
   - `Description`, `EditMask` and `AllowNullValue` (string parameters; on the others they are taken and change nothing), `AllowCustomCurrentValues`, `AllowMultiValue`, `ValueRangeKind`, `Name` (formula texts, dependencies, field objects and text elements follow).

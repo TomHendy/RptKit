@@ -2,10 +2,12 @@ package rptkit.core.edit;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import rptkit.core.Inspect;
 import rptkit.core.Tslv;
+import rptkit.core.model.GroupRecord;
 import rptkit.core.model.Rec;
 import rptkit.core.model.Report;
 
@@ -627,15 +629,21 @@ final class NewObjects {
 			if (fb == null) throw new EditError("the report has no field block");
 			// a table's decimal field (type 16, 16 bytes) is listed as a number (type 6, 8 bytes; newfield case 0007)
 			int vt = d.valueType == 16 ? 6 : d.valueType;
-			int bytes = d.valueType == 16 ? 8 : d.length;
+			// the field list keeps a date's, time's and date-time's own size, not the table's (oracle: a date-time field is 8 and 8)
+			int bytes = d.valueType == 16 ? 8 : vt == 9 || vt == 10 || vt == 15 ? SummaryHandlers.lengthOf(vt)[1] : d.length;
 			int chars = vt == 11 || vt == 13 ? Math.min(255, bytes / 2) : bytes;
 			if (d.valueType == 16) x.valueType = 6;
 			byte[] own113 = Bytes.cat(Bytes.str(d.name), new byte[] {(byte) vt, (byte) (chars >> 8), (byte) chars}, Bytes.str(""),
 					new byte[] {(byte) (bytes >> 24), (byte) (bytes >> 16), (byte) (bytes >> 8), (byte) bytes});
 			byte[] own115 = new byte[] {(byte) (d.id >> 24), (byte) (d.id >> 16), (byte) (d.id >> 8), (byte) d.id};
-			Tslv.Record r115 = rec(115, rec(114, rec(113, own113), new byte[0]), own115);
 			int at = -1;
-			for (Rec k : fb.kids) if (k.tag == 115) at = rs.end(k.src);
+			for (Rec k : fb.kids) {
+				if (k.tag != 115) continue;
+				at = rs.end(k.src);
+				// the runtime that saved the others writes the id with 6 zero bytes after it
+				if (k.body.length - k.own > own115.length) own115 = Arrays.copyOf(own115, k.body.length - k.own);
+			}
+			Tslv.Record r115 = rec(115, rec(114, rec(113, own113), new byte[0]), own115);
 			if (at < 0) at = rs.indexOf(fb.src);
 			rs.insert(at + 1, java.util.Collections.singletonList(r115));
 			Layered l = new Layered(fb.src);
@@ -805,15 +813,24 @@ final class NewObjects {
 				for (int i = 0; i < r.groupNames.size(); i++) {
 					Report.GroupNameField g = r.groupNames.get(i);
 					if (g.group != gi || g.name == null || g.name.isEmpty()) continue;
-					FieldRef x = new FieldRef();
-					x.kind = 4; x.index = i; x.ref = g.name; x.heading = g.name; x.valueType = vt;
-					x.group = gi;
-					return x;
+					return groupNameRef(g.name, i, vt, gi);
 				}
+				// a name record the runtime wrote has no name of its own: the group's 229 names it (oracle: a group name
+				// field on a group added by the runtime)
+				GroupRecord.Slot named = grp.record == null ? null : grp.record.groupNameField;
+				if (named != null && !named.empty() && named.index >= 0 && named.index < r.groupNames.size() && r.groupNames.get(named.index).group == gi)
+					return groupNameRef(named.name, named.index, vt, gi);
 				throw new EditError("a group name field for a group that has no group name record (" + ds + ") is not possible in RptKit (use the Crystal Reports designer)");
 			}
 		}
 		return null;
+	}
+
+	static FieldRef groupNameRef(String name, int index, int valueType, int group) {
+		FieldRef x = new FieldRef();
+		x.kind = 4; x.index = index; x.ref = name; x.heading = name; x.valueType = valueType;
+		x.group = group;
+		return x;
 	}
 
 	static final String[] SUMMARY_OPS = {"Sum", "Average", "Sample Variance", "Sample Standard Deviation", "Maximum", "Minimum",

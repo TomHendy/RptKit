@@ -441,12 +441,16 @@ final class ChartNew {
 	 * reads CurrentDate; verifier runs A_new_main 0040, A3 0029).
 	 */
 	static Tslv.Record order119(int n, NewObjects.FieldRef f, byte option9) {
+		return order119(orderName(n), f, option9);
+	}
+
+	static Tslv.Record order119(String name, NewObjects.FieldRef f, byte option9) {
 		Tslv.Record t = NewObjects.group(ChartTemplates.ORDER119).get(0);
 		Layered l = new Layered(t);
 		int l113 = l.level(113), l118 = l.level(118);
 		byte[] o113 = l.own(l113);
 		int sz = Bytes.strSize(o113, 0);
-		l.setOwn(l113, Bytes.cat(Bytes.str(orderName(n)), Arrays.copyOfRange(o113, sz, o113.length)));
+		l.setOwn(l113, Bytes.cat(Bytes.str(name), Arrays.copyOfRange(o113, sz, o113.length)));
 		byte[] o118 = l.own(l118);
 		// u16 count, the dependency (name, kind, index), the text, then the rest
 		int q = 2;
