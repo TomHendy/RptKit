@@ -261,7 +261,7 @@ By kind:
 - **formula:** set `Text` to the whole formula. A formula that does not compile is kept, with a warning.
 - **formula, parameter, running total:** `Name` renames it, as the designer does (see [Renaming](#renaming)).
 - **selection:** only `Text`, the whole formula. `""` or `null` clears it.
-- **group:** `ConditionField` (the field it groups on), `Sort.Direction`, and its specified order and hierarchy: see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups). A group's date setting is the designer's.
+- **group:** `ConditionField` (the field it groups on), `Sort.Direction`, its specified order and hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)), and on a date, time or date-time field `Options.DateCondition` (see [Date groups](#date-groups)).
 - **sort:** `add` with `SortField` and `Direction`, `remove`, and `set` `Direction`. A sort's field is set when it is added.
 - **summary:** fields by formula form (`{"SummarizedField": "{Orders.Amount}"}`), `Operation`, and `Group` by number.
 - **table:** see [Tables and connections](#tables-and-connections). `Alias` renames the table, and every formula, field, link and selection that names it follows.
