@@ -163,7 +163,7 @@ A target is `[subreport:<Name>/]<kind>[:<name>]`.
 | `alert` | its name | ✓ | ✓ | ✓ | ✓ |
 | `link` | its number, from 1 (joins between tables) | ✓ | ✓ | ✓ | ✓ |
 | `subreportlink` | `<subreport>/<number>`, from 1 (main report only; see [Subreport links](#subreport-links)) | ✓ | ✓ | ✓ | ✓ |
-| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | – | – |
+| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | – | ✓ (see [remove](#remove)) |
 | `sort` | its number, from 1 (record sorts); `add` takes the place the new one goes, or none for last | ✓ | `Direction` | ✓ | ✓ |
 | `summary` | its number, from 1 | ✓ | ✓ | ✓ | ✓ |
 | `selection` | `record` or `group` (`saveddata` can be read and set, but see [Saved data](#saved-data)) | ✓ (`Text`) | `Text` | | |
@@ -290,10 +290,12 @@ A copy comes from the same report or subreport as the target. Only an alert can 
 
 ## remove
 
-`{"remove": <target>}` removes an object, section, formula, running total, summary, record sort, alert, link, subreport link, custom function, table or SQL Expression. Parameters and groups are removed in the designer.
+`{"remove": <target>}` removes an object, section, formula, running total, summary, record sort, group, alert, link, subreport link, custom function, table or SQL Expression. Parameters are removed in the designer.
 - Removing a formula, running total or table also removes the field objects and summaries that show it. A warning lists what went with it, and names the formulas that no longer compile.
 - A formula that a condition formula, selection, sort, group, chart or text element uses cannot be removed: change what uses it first.
 - A section can only be removed while its area has another section. Its objects go with it.
+- Removing a group takes its header and footer with their objects, its summaries, its group name field, and the field objects and headings elsewhere that show them; the later groups move up a number. A running total that reset or was evaluated on the group no longer does, with a warning. A formula or condition formula that used one of its summaries or its name keeps its text but no longer compiles, as in the designer, and a warning names it. Formulas, summaries and database fields that only the group used are no longer read. The saved data goes, with a warning.
+- A group cannot be removed while a text shows one of its summaries or its name, while a chart or cross-tab outside it uses them, or while a later group has a Top N, group name or sort formula of its own, or is sorted by a summary.
 
 ## Condition formulas
 
@@ -930,7 +932,7 @@ Not checked, or not measured:
 RptKit never reads the database and never draws a report: see a change in the Crystal Reports designer, or run it on the server. These are made in the designer; an edit that asks for one fails with an error ending `(use the Crystal Reports designer)`, and nothing is written.
 
 - **Report logic:**
-  - adding or removing groups and parameters;
+  - adding groups; adding or removing parameters; removing a group that a text, chart or cross-tab elsewhere, or a later group's own formula or summary sort, depends on;
   - a group's date settings and condition formulas; a group's field in specified order or hierarchical grouping, or changed between a date, time or date-time field and another; a sort's field once it is added;
   - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt`, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
   - a group sort on a summary the report does not have yet, or on another group's summary;

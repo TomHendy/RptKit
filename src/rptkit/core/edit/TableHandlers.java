@@ -993,21 +993,7 @@ public final class TableHandlers {
 		for (String c : candidates) {
 			String ref = c.toLowerCase(Locale.ROOT);
 			int i = indexOf(scope, ref);
-			if (i < 0) continue;
-			boolean used = false;
-			java.util.Set<String> one = java.util.Collections.singleton(ref);
-			List<Rec> f119 = new ArrayList<>(scope.body.kids);
-			f119.addAll(scope.fieldBlock.kids);
-			for (Rec k : f119) {
-				if (k.tag != 119) continue;
-				Rec b = k.self(118);
-				if (b != null && depsName(b, one)) { used = true; break; }
-			}
-			if (!used) for (Tslv.Record r : rs.list()) {
-				if (r.tag() == 119 || r.tag() == 115 || r.length() == 0) continue;
-				if (Refs.refers(r, ref, 0, i)) { used = true; break; }
-			}
-			if (!used) gone.add(ref);
+			if (i >= 0 && !read(scope, rs, ref, i)) gone.add(ref);
 		}
 		if (gone.isEmpty()) return;
 		List<Rec> recs115 = new ArrayList<>();
@@ -1024,6 +1010,37 @@ public final class TableHandlers {
 		remove115(e, scope, rs, recs115, moves);
 		rs.changed();
 		FormulaHandlers.reload(e);
+	}
+
+	/** Whether a formula's dependencies or a record other than a formula's or the 115 name the field ("table.field", lower case). */
+	static boolean read(Report scope, Records rs, String ref, int i) {
+		java.util.Set<String> one = java.util.Collections.singleton(ref);
+		List<Rec> f119 = new ArrayList<>(scope.body.kids);
+		f119.addAll(scope.fieldBlock.kids);
+		for (Rec k : f119) {
+			if (k.tag != 119) continue;
+			Rec b = k.self(118);
+			if (b != null && depsName(b, one)) return true;
+		}
+		for (Tslv.Record r : rs.list()) {
+			if (r.tag() == 119 || r.tag() == 115 || r.length() == 0) continue;
+			if (Refs.refers(r, ref, 0, i)) return true;
+		}
+		return false;
+	}
+
+	/** The fields ("table.field", lower case) something in the scope reads. */
+	static java.util.Set<String> readFields(Edit e) throws EditError {
+		Report scope = e.scope();
+		java.util.Set<String> out = new java.util.LinkedHashSet<>();
+		if (scope.fieldBlock == null) return out;
+		Records rs = FormulaHandlers.contents(e, scope);
+		for (int i = 0; i < scope.dbFields.size(); i++) {
+			Report.DbField f = scope.dbFields.get(i);
+			String ref = (ownerOf(scope, f) + "." + f.name).toLowerCase(Locale.ROOT);
+			if (read(scope, rs, ref, i)) out.add(ref);
+		}
+		return out;
 	}
 
 	static String strip(String f) {
