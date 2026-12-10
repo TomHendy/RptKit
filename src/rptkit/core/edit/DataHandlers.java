@@ -65,6 +65,9 @@ public final class DataHandlers {
 	static final String COMMAND_KEYS = "Alias, CommandText, Connected, ConnectionInfo, DataFields, Description, Indexes, LinkedURI, Name, ParameterFormulas, Parameters, QualifiedName, Version";
 	static final String CONN_KEYS = "Attributes, DatabaseName, DetailAttributes, Kind, Password, ServerName, UserName";
 
+	static final String COMMAND_DROPPED = "save: the report's saved data was not kept: a command's SQL changed, and the database is never read. "
+			+ "The report shows data again once it is refreshed in the designer or on the server";
+
 	static void setTable(Edit e) throws EditError {
 		Report scope = e.scope();
 		List<Report.Table> tables = new ArrayList<>();
@@ -89,12 +92,15 @@ public final class DataHandlers {
 				String top = p.name(0);
 				if (p.size() == 1 && p.key(0) == null) {
 					if (top.equalsIgnoreCase("Name") || top.equalsIgnoreCase("QualifiedName") || top.equalsIgnoreCase("Description")) continue;
-					if (top.equalsIgnoreCase("CommandText") && cmd) continue;
+					if (top.equalsIgnoreCase("CommandText") && cmd) {
+						if (e.name.equals("*")) throw new EditError(e.label() + ": set the CommandText of one command at a time");
+						continue;
+					}
 					if (top.equalsIgnoreCase("DataFields")) {
 						if (e.name.equals("*")) throw new EditError(e.label() + ": set the DataFields of one table at a time");
-						throw new EditError(e.label() + ": DataFields: set is not possible on table in RptKit (use the Crystal Reports designer)");
+						throw new EditError(e.label() + ": set DataFields in an edit of its own");
 					}
-					if (top.equalsIgnoreCase("Alias")) throw new EditError(e.label() + ": Alias: set is not possible on table in RptKit (use the Crystal Reports designer)");
+					if (top.equalsIgnoreCase("Alias")) throw new EditError(e.label() + ": set Alias in an edit of its own");
 					if (top.equalsIgnoreCase("Indexes")) throw new EditError(e.label() + ": Indexes: a Indexes cannot be given as a value; set its properties instead");
 					if (top.equalsIgnoreCase("ConnectionInfo")) throw new EditError(e.label() + ": ConnectionInfo: a IConnectionInfo cannot be given as a value; set its properties instead");
 					throw new EditError(e.label() + ": " + (cmd ? "CommandTable" : "Table") + " has no property " + top + " that can be set (it has " + (cmd ? COMMAND_KEYS : TABLE_KEYS) + ")");
@@ -297,13 +303,27 @@ public final class DataHandlers {
 					changes.add(pre + "table " + t.alias + ": location " + oq + " -> " + nq);
 					touched = true;
 				}
-				if (te.commandSet) {
-					if (t.kind() != 7) continue;
-					if (!t.node.kids(7).isEmpty()) {
-						errors.add(pre + "table " + t.alias + ": command text: not made, the command's parameters differ from the base report (they come from the database)");
+				if (te.commandSet && t.kind() == 7) {
+					String text = te.commandText;
+					if (text == null || text.trim().isEmpty()) {
+						errors.add(pre + "table " + t.alias + ": a command needs CommandText, its SQL");
 						continue;
 					}
-					errors.add(pre + "table " + t.alias + ": command text: not possible in RptKit (use the Crystal Reports designer)");
+					List<String> params = new ArrayList<>();
+					for (QeTree.Node p : t.node.kids(7)) params.add(new QeTree.Cur(p.body(), 4).str());
+					List<String> unknown = new ArrayList<>();
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{\\?([^}]*)\\}").matcher(text);
+					while (m.find()) if (!params.contains(m.group(1)) && !unknown.contains(m.group(1))) unknown.add(m.group(1));
+					if (!unknown.isEmpty()) {
+						errors.add(pre + "table " + t.alias + ": command text: {?" + String.join("}, {?", unknown) + "} is not one of the command's parameters ("
+								+ (params.isEmpty() ? "it has none" : String.join(", ", params)) + "); a new command parameter is not possible in RptKit (use the Crystal Reports designer)");
+						continue;
+					}
+					if (text.equals(t.commandText())) continue;
+					t.setCommandText(text);
+					changes.add(pre + "table " + t.alias + ": command text changed");
+					doc.dropSavedDataAs(COMMAND_DROPPED);
+					touched = true;
 				}
 			}
 			if (touched) qe.commit();

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
 # adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
-# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
+# adds a command and changes its SQL, reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
 # Crystal Reports could not open, fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
@@ -47,6 +47,10 @@ echo '[{"remove": "group:1"}]' > "$tmp/ungroup.json"
 "$rptkit" inspect "$tmp/charted.rpt" object:Sales 2 > "$tmp/chart.txt"
 grep -q '"Type": "Line"' "$tmp/chart.txt" && grep -q '"IsVertical": false' "$tmp/chart.txt" || fail "the chart's new type was not read back"
 grep -q '"SectionName": "CountryHeaderSection1"' "$tmp/chart.txt" || fail "the chart's new section was not read back"
+
+# A command, and its SQL changed.
+"$rptkit" edit "$tmp/grouped.rpt" "$here/commands.json" "$tmp/command.rpt" > "$tmp/commands.txt" 2>&1 || { cat "$tmp/commands.txt" >&2; fail "edit: commands"; }
+"$rptkit" inspect "$tmp/command.rpt" table:Recent 1 | grep -q '"CommandText": "SELECT Country, MAX(OrderDate) AS OrderDate FROM Orders GROUP BY Country"' || fail "the command's new SQL was not read back"
 
 # An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 echo '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' > "$tmp/parameter.json"

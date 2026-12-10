@@ -762,11 +762,11 @@ Crystal Reports reads gradient fills back, and its chart engine's own export of 
 | `ConnectionInfo.Attributes[<name>]` | A connection property: `Server Name` (and `PreQEServerName`), `Server Type`, `Database DLL`, and the logon properties: `DSN`, `Database`, `UseDSNProperties` for ODBC; `Data Source`, `Initial Catalog`, `Provider` for OLE DB; and so on. `inspect table:<alias> 2` lists them. |
 | `Alias` | Renames the table in the report and in the formulas, fields, links and selections that use it. |
 | `DataFields` | The table's fields, given as a whole list, as the designer's Verify Database sets them (see [Fields](#fields-verify-database)). |
-
-A command's SQL (`CommandText`) is changed in the designer.
+| `CommandText` | A command's SQL, as the designer's Edit Command sets it. |
 
 Rules:
-- Change `Alias` in an edit of its own, before any other change to that table.
+- Change `Alias` in an edit of its own, before any other change to that table, and `DataFields` in an edit of its own.
+- `CommandText` is set on one command at a time, not on `table:*`. The parameters it names (`{?name}`) must be the command's own: a new command parameter is made in the designer. The command keeps its fields, so SQL that returns other columns needs a `DataFields` edit too. The saved data is left out.
 - Setting a connection property the connection does not have adds it, with a `(added)` note in the change line. `true` and `false` are stored as yes/no values, anything else as text.
 - A table keeps its fields unless `DataFields` is set.
 - One connection serves all the tables on it, in the main report and the subreports alike. A connection change must be the same for every table on it, or it is an error that names them. `table:*`, plus `subreport:<Name>/table:*` for each subreport, is the simple way to move them all.
@@ -867,7 +867,7 @@ The saved data is kept through changes to layout and formatting, most formula, t
 - a formula the report uses that no longer compiles, or that uses itself, and a new type for a formula a subreport link is on;
 - `AllowMultiValue` on a parameter with current values, and a parameter without current values that an edit puts to use: in a selection, a field or text object (itself or through formulas), a formula a group, sort, summary or running total reads, or a condition formula ("Some parameters are missing values"). A name in a comment or a string does not count, nor does a formula nothing shows;
 - page header and footer sections taller than the page's printable height ("Page size overflow.");
-- joins that differ, at the save, from the report's joins as it was opened;
+- joins that differ, at the save, from the report's joins as it was opened, and a command's new SQL;
 - a group added or removed, or put on another field; a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
 - a new chart, removing a chart or cross-tab, a change to a formula a chart or cross-tab uses, removing a formula the report shows, and removing a summary the saved totals hold (Crystal Reports works the saved totals out again for these, which RptKit cannot do);
 - a copied subreport in a section that shows, a new subreport link with `SubreportFieldName` (on some reports any new link), and removing a link whose parameter the subreport still uses;
@@ -992,7 +992,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
   - picture and texture fills, and highlights with a condition other than "is equal to";
   - the chart object's `Name` and the settings not listed under [Charts](#charts), and in a report with saved records its `Width`, `Height` and `Format.EnableSuppress`.
 - **Cross-tabs:** see [Cross-tabs](#cross-tabs). Rows and columns cannot be in specified order or hierarchical.
-- **Tables:** a command's SQL (`CommandText`); stored procedures; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
+- **Tables:** a new parameter in a command's SQL; stored procedures; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
 - **Report settings:** `EnableSaveDataWithReport`; `EnableSelectDistinctRecords` over a connection other than ODBC, JDBC or an OLE DB provider; `InitialReportPartName` in a report the designer saved; `DissociatePageSizeAndPrinterPaperSize` on a report with no page record; and, on a few reports, a settings record in a layout RptKit does not know (the error says so).
 - **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it (see [Saving](#saving)).
 - **Lists:** a list is changed item by item or, for the lists named under [Property paths and values](#property-paths-and-values), given whole. Other lists cannot be made longer.
@@ -1148,7 +1148,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
 
 #### Connections, locations, joins and subreport links
 
-- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, and the location (`Name`, `QualifiedName`). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
+- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, the location (`Name`, `QualifiedName`), and a command's `CommandText` (only its text changes in the file, so a service that logs on table by table still connects). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
 - **link:** `set link:<n>` (`JoinOperator`, `EnforceJoin`, `FieldLinks` as a list, `FieldLinks[i].LinkOperator`, `.FromField`, `.ToField`), `add link`, `remove link:<n>`. The joins are numbered lowest record id first. A field is taken by its name in the join's own table, and a `FieldLinks` list given keeps the join's other field links.
 - **subreportlink:** `add subreportlink:<subreport>` with `MainReportFieldName` (a formula, parameter or database field the main report reads), and `SubreportFieldName` (a formula, parameter or database field of the subreport; a field it does not read yet is read from then on) or `LinkedParameterName`; `remove subreportlink:<subreport>/<n>`; `set` `SubreportFieldName`. The `Pm-` parameter, its prompt, the link and the record selection are written as Crystal Reports writes them (a formula evaluated while printing is selected on in the group selection). Removing a link takes its clause out of the selection's top `And` chain; a clause inside an `Or` or `If` stays, and a selection that no longer compiles is left as it is, with a "still uses" warning.
 

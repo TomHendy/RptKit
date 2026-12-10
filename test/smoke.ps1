@@ -1,6 +1,6 @@
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
 # adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
-# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
+# adds a command and changes its SQL, reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
 # Crystal Reports could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
@@ -72,6 +72,11 @@ try {
 	$style = Run 'inspect' @('inspect', "$tmp\charted.rpt", 'object:Sales', '2')
 	if ($style -notmatch '"Type": "Line"' -or $style -notmatch '"IsVertical": false') { throw "FAIL: the chart's new type was not read back" }
 	if ($style -notmatch '"SectionName": "CountryHeaderSection1"') { throw "FAIL: the chart's new section was not read back" }
+
+	# A command, and its SQL changed.
+	Run 'edit: commands' @('edit', "$tmp\grouped.rpt", (Join-Path $PSScriptRoot 'commands.json'), "$tmp\command.rpt") | Out-Null
+	$command = Run 'inspect' @('inspect', "$tmp\command.rpt", 'table:Recent', '1')
+	if ($command -notmatch [regex]::Escape('"CommandText": "SELECT Country, MAX(OrderDate) AS OrderDate FROM Orders GROUP BY Country"')) { throw "FAIL: the command's new SQL was not read back" }
 
 	# An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 	$parameter = Join-Path $tmp 'parameter.json'
