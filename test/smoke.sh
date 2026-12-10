@@ -19,6 +19,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 "$rptkit" inspect "$tmp/edited.rpt" object:Greeting | grep -q '"EnableSuppress": "PageNumber > 1"' || fail "the condition formula was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" object:PageNo 5 | grep -q '"DataSource": "PageNumber"' || fail "the special field was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" object:Printed 5 | grep -q '"DataSource": "{@greeting}"' || fail "the field inside the text was not read back"
+"$rptkit" inspect "$tmp/edited.rpt" object:Shown 1 | grep -q '"DataSource": "{@greeting}"' || fail "the field object does not show its new field"
 "$rptkit" inspect "$tmp/edited.rpt" printoptions 1 | grep -q '"Landscape"' || fail "the orientation was not read back"
 "$rptkit" inspect "$tmp/edited.rpt" summaryinfo 1 | grep -q '"Smoke test"' || fail "the summary information was not read back"
 "$rptkit" checkformula '"a" & "b"' | grep -q '"ok": *true' || fail "checkformula"

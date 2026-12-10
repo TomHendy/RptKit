@@ -43,6 +43,7 @@ try {
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Greeting')) -notmatch '"EnableSuppress": "PageNumber > 1"') { throw 'FAIL: the condition formula was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:PageNo', '5')) -notmatch '"DataSource": "PageNumber"') { throw 'FAIL: the special field was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Printed', '5')) -notmatch '"DataSource": "\{@greeting\}"') { throw 'FAIL: the field inside the text was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'object:Shown', '1')) -notmatch '"DataSource": "\{@greeting\}"') { throw 'FAIL: the field object does not show its new field' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'printoptions', '1')) -notmatch '"Landscape"') { throw 'FAIL: the orientation was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\edited.rpt", 'summaryinfo', '1')) -notmatch '"Smoke test"') { throw 'FAIL: the summary information was not read back' }
 	if ((Run 'checkformula' @('checkformula', '"a" & "b"')) -notmatch '"ok": *true') { throw 'FAIL: checkformula' }

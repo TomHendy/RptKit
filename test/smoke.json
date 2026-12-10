@@ -11,5 +11,8 @@
   {"set": "object:Greeting", "values": {"Format.ConditionFormulas[EnableSuppress]": "PageNumber > 1", "FontColor.ConditionFormulas[Color]": "crRed"}},
   {"set": "section:ReportHeaderSection1", "values": {"Format.ConditionFormulas[EnableSuppress]": "PageNumber > 5"}},
   {"set": "printoptions", "values": {"PaperOrientation": "Landscape"}},
+  {"add": "formula:total", "values": {"Text": "1234.5"}},
+  {"add": "object:Shown", "kind": "field", "section": "ReportHeaderSection1", "values": {"Field": "{@total}", "Left": 6000, "Top": 450, "Width": 3000, "Height": 300}},
+  {"set": "object:Shown", "values": {"DataSource": "{@greeting}"}},
   {"set": "summaryinfo", "values": {"Title": "Smoke test"}}
 ]
