@@ -396,7 +396,7 @@ public final class ChartHandlers {
 
 		@Override public boolean claims(rptkit.core.model.Report.Obj o, Path p) {
 			if (o.tag != 180) return false;
-			return !(p.size() == 1 && p.key(0) == null && (p.is("Left") || p.is("Top") || p.is("Width") || p.is("Height")));
+			return !(p.size() == 1 && p.key(0) == null && (p.is("Left") || p.is("Top") || p.is("Width") || p.is("Height") || p.is("Section")));
 		}
 
 		@Override public void set(Edit e, rptkit.core.model.Report.Obj o, Path p, Object v) throws EditError {

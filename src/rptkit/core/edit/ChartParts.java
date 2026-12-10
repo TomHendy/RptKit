@@ -215,6 +215,11 @@ final class ChartParts {
 
 	/** Moves the group name references at index from or above by delta (returns null when nothing changed). */
 	static byte[] groupNameShift(byte[] own, int from, int delta, int tag) {
+		return groupNameMap(own, i -> i >= from ? i + delta : i, tag);
+	}
+
+	/** Gives each group name reference the index f maps it to (returns null when nothing changed). */
+	static byte[] groupNameMap(byte[] own, java.util.function.IntUnaryOperator f, int tag) {
 		byte[] b = null;
 		for (int[] at : Refs.names(own)) {
 			String s = Refs.text(own, at[0], at[1]);
@@ -223,10 +228,12 @@ final class ChartParts {
 			byte[] cur = b == null ? own : b;
 			if (q + 3 > cur.length || (cur[q] & 0xff) != 4) continue;
 			int idx = Bytes.u16(cur, q + 1);
-			if (idx < from || idx == 0xffff) continue;
+			if (idx == 0xffff) continue;
+			int to = f.applyAsInt(idx);
+			if (to == idx) continue;
 			if (b == null) b = Bytes.copy(own);
-			Bytes.put16(b, q + 1, idx + delta);
-			if (tag == 159 && b.length - 3 >= q + 3 && Bytes.u16(b, b.length - 3) == idx) Bytes.put16(b, b.length - 3, idx + delta);
+			Bytes.put16(b, q + 1, to);
+			if (tag == 159 && b.length - 3 >= q + 3 && Bytes.u16(b, b.length - 3) == idx) Bytes.put16(b, b.length - 3, to);
 		}
 		return b;
 	}

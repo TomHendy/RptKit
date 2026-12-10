@@ -67,8 +67,9 @@ public final class ObjectHandlers {
 			// the save sizes a line or box from its start (190) and end (169): Left, Top, Right and Bottom move it,
 			// Width and Height do not stay (oracle saves of Width, Height, Left, Top, Right on lines and boxes)
 			o = Parts.object(e.scope(), current);
-			// one that runs into another section keeps its size (the runtime writes 0, 0 for it: probes s8, s9, pe2)
-			if (Geometry.sameSection(o)) setBase(o, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
+			// one that runs into another section too: the .NET runtime writes its sides (the Java runtime wrote 0, 0,
+			// probes s8, s9, pe2; the .NET engine draws a box 0 wide as its left side only)
+			setBase(o, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
 		}
 		if (o.tag == 170) {
 			o = Parts.object(e.scope(), current);
@@ -256,13 +257,13 @@ public final class ObjectHandlers {
 			case "Right": {
 				int x = twips(p, v);
 				setLineEnd(o, x, null, null);
-				if (sameSection(o)) setBase(o, Math.abs(x - o.left), null, null);
+				setBase(o, Math.abs(x - o.left), null, null);
 				break;
 			}
 			case "Bottom": {
 				int y = twips(p, v);
 				setLineEnd(o, null, y, null);
-				if (sameSection(o)) setBase(o, null, Math.abs(y - o.top), null);
+				setBase(o, null, Math.abs(y - o.top), null);
 				break;
 			}
 			case "EnableExtendToBottomOfSection":

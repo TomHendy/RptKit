@@ -31,8 +31,9 @@ public final class ObjectAddHandlers {
 	/**
 	 * EndSectionName of a line or box: the section it ends in (169 own [0..1], the section's print-order index). The
 	 * oracle refuses a section before the object's ("The specified BottomRightSection preceeds the TopLeftSection") and
-	 * an unknown one ("Report section not found."). Ending in its own section, it gets the size of its sides; ending in
-	 * another, the runtime writes width and height 0 (probes s3, s4, s9, pe1, pe2).
+	 * an unknown one ("Report section not found."). It gets the size of its sides, as the .NET runtime writes it (SDK
+	 * probes r3, r5..r7; the Java runtime wrote 0, 0 for one ending in another section, probes s3, s4, s9, pe1, pe2, and
+	 * the .NET engine draws such a box as its left side only).
 	 */
 	static final class EndSection implements Registry.ObjectProp {
 		@Override public boolean claims(Report.Obj o, Path p) {
@@ -43,13 +44,15 @@ public final class ObjectAddHandlers {
 			String n = Val.text(p, v);
 			Report.Section t = n == null ? null : Parts.section(e.scope(), n);
 			if (t == null) throw new EditError(e.label() + ": Report section not found.");
-			if (t.globalIndex < o.section.globalIndex) throw new EditError(e.label() + ": The specified BottomRightSection preceeds the TopLeftSection");
+			// a set that also moves the object checks against the section it moves to (the move takes this end)
+			Object sv = e.values().get("Section");
+			Report.Section start = sv instanceof String && Parts.section(e.scope(), (String) sv) != null ? Parts.section(e.scope(), (String) sv) : o.section;
+			if (t.globalIndex < start.globalIndex) throw new EditError(e.label() + ": The specified BottomRightSection preceeds the TopLeftSection");
 			Layered l = new Layered(o.rec.src);
 			l.setOwnOf(169, Placement.lineEnd(l.ownOf(169), t.globalIndex, null, null, null));
 			l.commit();
-			if (t == o.section) NewObjects.base158(o.rec.src, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
-			else {
-				NewObjects.base158(o.rec.src, 0, 0, null);
+			NewObjects.base158(o.rec.src, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
+			if (t != start) {
 				// the section it ends in grows to hold its bottom (probe s9: ReportFooterSection1 150 -> 200)
 				int[] th = NewObjects.heightCount(t.rec.src);
 				if (o.bottom > th[0]) NewObjects.setHeightCount(t.rec.src, o.bottom, null);

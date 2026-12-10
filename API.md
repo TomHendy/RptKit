@@ -251,7 +251,10 @@ By kind:
 
 - **object**
   - `Name` renames the object.
-  - `Section` moves a text, field, picture, Flash, BLOB field or subreport object to another section of its report: it goes last there, keeps `Left` and `Top`, and the section grows to hold it. A line, box, chart or cross-tab cannot be moved to another section.
+  - `Section` moves an object other than a cross-tab to another section of its report: it goes last there, keeps `Left` and `Top`, and the section grows to hold it.
+    - A line or box moves with both ends. One that ends in its own section ends in the new one; one that runs into another section keeps its end section, or takes the `EndSectionName` given in the same set. An end before the new section is refused.
+    - A chart goes to a report or group header or footer only. In a group's header or footer it draws that group's records; a Group-layout chart goes only above the group it is on. In a report with saved data, a chart that now draws other records is saved without the data, with a warning.
+    - A cross-tab is moved in the designer.
   - A chart object keeps its look; change the look with `chart:`.
 - **section:** only `Height`, `Name`, `Index` and `Format.<property>`. `Index` moves the section within its area: 0 is first. `Height` cannot go below what its objects reach.
 - **area:** only `Name` and `Format.<property>`.
@@ -617,7 +620,7 @@ The **designer settings** are the Chart Expert's settings that only the designer
 
 A designer setting is checked when the report is saved: an unknown value gives a warning, and that setting stays as it was. Check the `warning:` lines.
 
-The **chart object**, `object:<chart>`, takes `Left`, `Top`, `Width` and `Height`, the condition formulas `Format.ConditionFormulas[...]` and `Border.ConditionFormulas[...]`, and these settings: `Format.EnableKeepTogether`, `EnableCloseAtPageBreak`, `EnableRepeatOnHorizontalPages`, `ToolTipText`, `CssClass`, `HyperlinkType`, `HyperlinkText`, `EnableSuppress`; `Border.BackgroundColor`, `BorderColor`, `LeftLineStyle`, `RightLineStyle`, `TopLineStyle`, `BottomLineStyle`, `HasDropShadow`. `Border.HasDropShadow`, `TopLineStyle` and `BottomLineStyle` place the chart again so that its border fits in its section, and grow the section. Its `Name`, and in a report with saved records a new `Width`, `Height` or `Format.EnableSuppress`, are set in the designer (the chart engine draws the chart again).
+The **chart object**, `object:<chart>`, takes `Left`, `Top`, `Width`, `Height` and `Section` (see [set](#set)), the condition formulas `Format.ConditionFormulas[...]` and `Border.ConditionFormulas[...]`, and these settings: `Format.EnableKeepTogether`, `EnableCloseAtPageBreak`, `EnableRepeatOnHorizontalPages`, `ToolTipText`, `CssClass`, `HyperlinkType`, `HyperlinkText`, `EnableSuppress`; `Border.BackgroundColor`, `BorderColor`, `LeftLineStyle`, `RightLineStyle`, `TopLineStyle`, `BottomLineStyle`, `HasDropShadow`. `Border.HasDropShadow`, `TopLineStyle` and `BottomLineStyle` place the chart again so that its border fits in its section, and grow the section. Its `Name`, and in a report with saved records a new `Width`, `Height` or `Format.EnableSuppress`, are set in the designer (the chart engine draws the chart again).
 
 What a chart plots is in the chart object's `ChartDefinition`: values (`DataFields`), the fields it groups on (`Groups`) and `ChartType`. Inspect `object:<chart>` with depth 3 or more to see it. A value must be a number, or a `Count` or `DistinctCount` summary.
 
@@ -979,7 +982,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
   - a copy into another report or subreport, and a copy of a chart, a cross-tab or a cross-tab's cell;
   - pictures from EMF files and from WMF files without a placeable header; OLE objects other than pictures (a Word document, a spreadsheet, a package);
   - maps and OLAP grids: RptKit does not read them either, and the outline leaves them out with a `note:`;
-  - moving a line, box, chart or cross-tab to another section; removing a per-record picture, or a section that holds one;
+  - moving a cross-tab to another section; removing a per-record picture, or a section that holds one;
   - a BLOB field inside a text; a group name field for a group with no group name record;
   - a Flash object's data bindings.
 - **Charts:**
@@ -1098,7 +1101,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
 
 - **object:** `Name`, `Left`, `Top`, `Width`, `Height`; `Format.*` (suppress, alignment, keep together, close at page break, can grow, hyperlink, rotation, CSS class, tool tip, repeat on horizontal pages); `Border.*`; `FontColor.Color` and `FontColor.Font.*`; field formats (`FieldFormat.CommonFormat`, `NumericFormat`, `BooleanFormat`, `DateFormat`, `TimeFormat`, `DateTimeFormat`, `StringFormat`); lines and boxes (`Right`, `Bottom`, `EndSectionName`, `LineThickness`, `LineColor`, `LineStyle`, `FillColor`, corners, `EnableExtendToBottomOfSection`, `AlwaysCloseBorder`); text objects (`Text`, which also takes out the fields a text holds, leaving the formulas only they used as formulas nothing uses; `Paragraphs` as a whole, of text with paragraph and element settings, where neighbouring runs that read the same become one; `Paragraphs[i]` alignment, indents and spacing, reading order, font colour, `ParagraphElements[j].Text`, `.CharacterSpacing`, `.FontColor`), `EnableSuppressIfDuplicated`, `SuppressEmbeddedFieldBlankLines`, `MaxNumberOfLines`. `Left`, `Top`, `Right` and `Bottom` take any size up to 2147483647 twips.
 - **DataSource** changes the field a field object shows, as dropping a field on it does in the designer: the object keeps its name, place, font, border and formats (each type's formats are kept apart, so a number's settings come back if it shows a number again). Any field a new field object takes can be given; a database field the report does not read yet is read from then on. A summary field goes only where the summary can be (its group's header or footer, or the report header or footer), a group name field only to its group's sections, and a BLOB field needs a BLOB field object (remove the object and add one). The SDK refuses this change ("Cannot change the data source of field objects.").
-- **Section** moves a text, field, picture, Flash, BLOB field or subreport object to another section of its report: it goes last there, keeps `Left` and `Top`, leaves any guideline it was attached to, and the section grows to hold it. A group name field goes only to its group's header or footer, and a summary field not to a page header, page footer or detail section. A picture or Flash object of width or height 0 is refused.
+- **Section** moves an object other than a cross-tab to another section of its report: it goes last there, keeps `Left` and `Top`, leaves any guideline it was attached to, and the section grows to hold it. A line or box takes its end section with it (or `EndSectionName`); a chart goes to a report or group header or footer, and draws the records of its new section's group. A group name field goes only to its group's header or footer, and a summary field not to a page header, page footer or detail section. A picture or Flash object of width or height 0 is refused.
 - **section:** `Height` (not below what its objects reach), `Name`, `Format.*` (the Section Expert), and `Index` (see below).
 - **area:** `Name`, `Format.*`, a group's `EnableKeepGroupTogether` and `EnableRepeatGroupHeader`, the detail area's multiple columns.
 - **Condition formulas** on all of these: `<path>.ConditionFormulas[<name>]`, text or `{"Text", "Syntax": "Basic"}`; `null` or `""` removes one. A new one is named `-<hook>-<n>` and goes after the report's last formula.

@@ -1,7 +1,7 @@
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
-# adds parameters and removes one, adds a bar chart and makes it a horizontal line chart, reads the edits back, checks
-# a formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports could not open,
-# fails, writes nothing and says why.
+# adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
+# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
+# Crystal Reports could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
 # Works in a temporary folder and prints PASS or what failed.
@@ -67,10 +67,11 @@ try {
 	if ((Run 'inspect' @('inspect', "$tmp\prompted.rpt", 'parameter:Region', '1')) -notmatch '"Description": "Which country\?"') { throw 'FAIL: the parameter added was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\prompted.rpt")) -match '"Since"') { throw 'FAIL: the parameter removed is still there' }
 
-	# A bar chart made a horizontal line chart.
+	# A bar chart made a horizontal line chart, and moved to a group header.
 	Run 'edit: charts' @('edit', "$tmp\grouped.rpt", (Join-Path $PSScriptRoot 'charts.json'), "$tmp\charted.rpt") | Out-Null
 	$style = Run 'inspect' @('inspect', "$tmp\charted.rpt", 'object:Sales', '2')
 	if ($style -notmatch '"Type": "Line"' -or $style -notmatch '"IsVertical": false') { throw "FAIL: the chart's new type was not read back" }
+	if ($style -notmatch '"SectionName": "CountryHeaderSection1"') { throw "FAIL: the chart's new section was not read back" }
 
 	# An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 	$parameter = Join-Path $tmp 'parameter.json'
