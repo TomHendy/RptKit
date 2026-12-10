@@ -41,7 +41,7 @@ RptKit edits Crystal Reports `.rpt` files through JSON edits. [API.md](API.md) i
 - A field's number format is only saved with `FieldFormat.CommonFormat.EnableSystemDefault` set to `false`.
 - A line must stay horizontal or vertical: change `Top` with `Bottom`, or `Left` with `Right`.
 - A database image (BLOB) field is added with `"kind": "field"` and becomes a picture; a picture named per record is a picture's `GraphicLocationFormula`.
-- A chart object's position is set through `object:<name>`, its titles and template through `chart:<name>`, and its Chart Expert settings through `designer:<name>`. A chart's type, fonts, legend and axes are the designer's.
+- A chart object's position and type (`ChartStyle.Type`, `.Subtype`, `.IsVertical`) are set through `object:<name>`, its titles and template through `chart:<name>`, and its Chart Expert settings through `designer:<name>`. A chart's fonts, legend and axes are the designer's; a type of another family takes a new chart's look, with a warning.
 - A new chart is `"kind": "chart"` with `ChartDefinition.ConditionFields` and `ChartDefinition.DataFields` given as lists, in the Advanced layout, in a report or group header or footer.
 - A chart title is hidden with `"<title region>|Visibility": "0"`, and an area filled with `"Template:Fill@LOOK_AREACOLORS#<n>": {"Type": "gradient", ...}` (see "Fills" in API.md).
 - A connection is shared by every table on it, in the main report and subreports alike: set them all (`table:*` and `subreport:<Name>/table:*`).

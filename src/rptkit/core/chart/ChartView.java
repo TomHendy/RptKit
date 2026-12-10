@@ -143,18 +143,17 @@ public final class ChartView {
 	static String type(int g, int s, int defType) {
 		switch (g) {
 		case 18: case 25: return defType == 11 ? "numeric_x_bar" : "bar";
-		case 35: return "line";
-		case 17: return "surface";
-		case 38: return "pie";
-		case 36: return s == 6 ? "donut" : "pie";
-		case 0: case 10: return "3dbar";
-		case 16: return "3dsurface";
+		case 35: case 31: return "line";
+		case 17: case 24: return "surface";
+		case 36: case 38: return s == 6 ? "donut" : "pie";
+		case 0: case 5: case 9: case 10: return "3dbar";
+		case 7: case 8: case 16: return "3dsurface";
 		case 21: return "bubble";
 		case 42: return "scatter";
 		case 41: return "radar_line";
 		case 60: return "funnel";
 		case 59: return "gauge";
-		case 34: return "histogram";
+		case 30: case 34: return "histogram";
 		case 23: return "gantt_start_end";
 		case 37: return "stock_hl";
 		default: return "bar";
@@ -188,7 +187,7 @@ public final class ChartView {
 		v.put("root|3tf", "(chart template, " + templateSize + " bytes: rptkit inspect <report> template:<chart>)");
 		if (l.at.containsKey("LOOK_NINTRAGRPTHICK@#")) v.put("root|riserwidth", String.valueOf(100 - l.num("LOOK_NINTRAGRPTHICK@#", "Value", 0)));
 		int sub = l.num("LOOK_SUBTYPE@#", "Value", 2);
-		v.put("root|horizontalOrientation", String.valueOf(l.num("LOOK_NGRAPHTYPE@#", "Value", 18) == 25));
+		v.put("root|horizontalOrientation", String.valueOf(horizontal(l.num("LOOK_NGRAPHTYPE@#", "Value", 18))));
 		String bg = l.get("STDDRAW_COLORINSTREC@LOOK_AREACOLORS#1", "Color");
 		if (bg != null) v.put("root|bgcolor", "9999".equals(l.get("STDDRAW_COLORINSTREC@LOOK_AREACOLORS#1", "SpectrumBin")) ? "" : "0;[" + rgb(bg) + "]");
 		int[] grid = grids(l);
@@ -296,6 +295,11 @@ public final class ChartView {
 		for (int i = 0; i < t.length; i += 2) STYLE_TYPES.put(t[i], t[i + 1]);
 	}
 
+	/** The graph types drawn across: bars, areas, lines and histograms. */
+	static boolean horizontal(int g) {
+		return g == 24 || g == 25 || g == 30 || g == 31;
+	}
+
 	static String subtype(String type, int g, int s) {
 		switch (type) {
 		case "bar": return s == 1 ? "BarStacked" : s == 3 ? "BarPercent" : "Bar";
@@ -304,8 +308,8 @@ public final class ChartView {
 		case "surface": return s == 1 ? "AreaStacked" : s == 3 ? "AreaPercent" : "Area";
 		case "pie": return g == 36 ? "PieMultiple" : "Pie";
 		case "donut": return g == 36 ? "DoughnutMultiple" : "Doughnut";
-		case "3dbar": return g == 10 ? "ThreeDPyramid" : "ThreeDBar";
-		case "3dsurface": return "ThreeDSurface";
+		case "3dbar": return g == 10 ? "ThreeDPyramid" : g == 9 ? "ThreeDOctagon" : g == 5 ? "ThreeDCutCorners" : "ThreeDBar";
+		case "3dsurface": return g == 7 ? "ThreeDSurfaceHoneycomb" : g == 8 ? "ThreeDSurfaceWithSides" : "ThreeDSurface";
 		case "scatter": return "Scatter";
 		case "stock_hl": return "StockHighLow";
 		default: return STYLE_TYPES.getOrDefault(type, "Bar");
@@ -339,7 +343,7 @@ public final class ChartView {
 		o.put("EnableShowLegend", l.num("LOOK_BLEGENDWANTED@#", "Value", 0) == 1);
 		o.put("EnableShowMarkers", l.num("SERDEPLOOKCLASS_002@LOOK_VASERDEPLOOK#0", "DataLineType", 1) != 2);
 		o.put("GroupAxisGridLine", grid(grid[2], grid[3]));
-		o.put("IsVertical", g != 25);
+		o.put("IsVertical", !horizontal(g));
 		o.put("LegendLayout", new Obj("(LegendLayout)"));
 		o.put("LegendPosition", new Obj("(LegendPosition)"));
 		o.put("MarkerShape", new Obj("(MarkerShape)"));

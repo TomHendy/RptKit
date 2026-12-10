@@ -119,7 +119,8 @@ public final class ChartHandlers {
 				continue;
 			}
 			// a key that is none of these is refused, as rptkit refuses it (round 4b, case x 0064: "Title")
-			if (!k.contains("|") && !k.equals("Type") && !k.equals("Template"))
+			if (k.equals("Type")) throw new EditError(e.label() + ": Type: a chart's type is set by ChartStyle.Type on object:" + c.obj.name);
+			if (!k.contains("|") && !k.equals("Template"))
 				throw new EditError(e.label() + ": " + k + ": a chart's look is set by \"region|property\", Type, Template or Template:RECORD");
 			throw new EditError(e.label() + ": " + k + ": not possible in RptKit (use the Crystal Reports designer; the chart engine applies it)");
 		}
@@ -402,6 +403,10 @@ public final class ChartHandlers {
 			String path = p.size() == 2 && p.key(0) == null && p.key(1) == null ? p.name(0) + "." + p.name(1) : null;
 			if ("ChartDefinition.ConditionFields".equals(path) || "ChartDefinition.DataFields".equals(path)) {
 				ChartRegroup.set(e, o, path.endsWith("ConditionFields"), v);
+				return;
+			}
+			if (ChartRetype.KEYS.contains(path)) {
+				ChartRetype.set(e, o);
 				return;
 			}
 			boolean cond = p.isCondition() && (p.starts("Format", "ConditionFormulas") || p.starts("Border", "ConditionFormulas"));

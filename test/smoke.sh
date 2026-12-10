@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
-# adds parameters and removes one, reads the edits back, checks a formula, runs a session, and checks that an edit
-# RptKit cannot make, or a report Crystal Reports could not open, fails, writes nothing and says why.
+# adds parameters and removes one, adds a bar chart and makes it a horizontal line chart, reads the edits back, checks
+# a formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports could not open,
+# fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -40,6 +41,11 @@ echo '[{"remove": "group:1"}]' > "$tmp/ungroup.json"
 "$rptkit" edit "$tmp/grouped.rpt" "$here/parameters.json" "$tmp/prompted.rpt" > "$tmp/parameters.txt" 2>&1 || { cat "$tmp/parameters.txt" >&2; fail "edit: parameters"; }
 "$rptkit" inspect "$tmp/prompted.rpt" parameter:Region 1 | grep -q '"Description": "Which country?"' || fail "the parameter added was not read back"
 ! "$rptkit" inspect "$tmp/prompted.rpt" | grep -q '"Since"' || fail "the parameter removed is still there"
+
+# A bar chart made a horizontal line chart.
+"$rptkit" edit "$tmp/grouped.rpt" "$here/charts.json" "$tmp/charted.rpt" > "$tmp/charts.txt" 2>&1 || { cat "$tmp/charts.txt" >&2; fail "edit: charts"; }
+"$rptkit" inspect "$tmp/charted.rpt" object:Sales 2 > "$tmp/chart.txt"
+grep -q '"Type": "Line"' "$tmp/chart.txt" && grep -q '"IsVertical": false' "$tmp/chart.txt" || fail "the chart's new type was not read back"
 
 # An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 echo '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' > "$tmp/parameter.json"

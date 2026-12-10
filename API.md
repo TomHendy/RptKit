@@ -572,7 +572,7 @@ A chart's look is in three places.
    - `"<region>|label"` is a title's text, on `root/title`, `root/subtitle`, `root/footnote`, `root/xaxis/title` and `root/yaxis/title`. It is at most 256 characters: a longer one is not applied, with a warning. A subtitle or footnote whose text the chart makes itself keeps that text in a report with saved records, and takes the label otherwise. In a report with saved records, a label that makes a title appear or go (empty to text, or text to empty) is refused, because the chart engine lays the chart out again.
    - `"<region>|Visibility"`: `"0"` hides a title and `"1"` shows it, on the same titles and on `root/yaxis2/title`. It sets the title's `LOOK_BSHOW*` template record, which the designer reads.
    - Every other property (fonts, the legend, gridlines, axis scales and number formats, automatic titles, stacking) is set in the designer, because the chart engine applies it.
-2. **Type**: `inspect` shows it. It is changed in the designer.
+2. **Type**: `inspect` shows it, and `object:<chart>` changes it (see [Changing a chart's type](#changing-a-charts-type)).
 3. **Template**: the chart engine's binary template, holding colours and lines. RptKit changes single records of it, `"Template:<record>"` (see [Chart templates](#chart-templates)), and fills (see [Fills](#fills)).
 
 ```json
@@ -663,6 +663,20 @@ A new chart is added as the Chart Expert's Advanced layout makes one: its type, 
 - **What it starts with:** the legend on the right, large bars, Arial titles and labels (title 16 pt, axis titles 9 pt, labels and legend 8 pt; subtitle and footnote grey), and the type's default template. Titles are empty unless given: the designer's automatic titles are not made. The designer record's marker size and pie legend layout are `smallMarkers` and `amountLayout`. Set the rest afterwards, in the same edit list, through `chart:<name>` and `designer:<name>`.
 - **Saved data:** in a report with saved data, the saved data is left out, with a warning: the chart engine would draw the new chart from it (see [Saved data](#saved-data)).
 - **Reading it back:** `inspect` reads a new doughnut's `Subtype` back as `DoughnutMultiple`, while the file holds a regular doughnut.
+
+### Changing a chart's type
+
+An existing chart, in the report or a subreport, takes a new type through its object, as the Chart Expert's Type tab gives it:
+
+```json
+{"set": "subreport:Allocation/object:Graph1", "values": {"ChartStyle.Type": "Doughnut"}}
+```
+
+- `ChartStyle.Type`, `ChartStyle.Subtype` and `ChartStyle.IsVertical` take the values a new chart takes (see [New charts](#new-charts)). Without `Subtype`, the chart takes the type's first subtype, or keeps its own when the type stays. `IsVertical` alone turns a bar, line, area, numeric-axis or histogram chart; a pie or 3D chart is drawn one way only and stays as it is.
+- **In one family** (bar, line, area, numeric axis and histogram; pie and doughnut; 3D riser and 3D surface; XY scatter and bubble), the chart keeps its look: fonts, colors, legend, axes and titles. Only the type's own records change. A pie made a doughnut is drawn flat, as the designer draws it.
+- **Into another family**, the chart takes a new chart's template for that type, and keeps its series' colors and patterns, a hidden legend and which titles show. A 3D chart's legend is hidden, as the designer hides it. Its fonts, axes and layout are the new type's, with a warning (the designer carries the old ones over), and the saved data goes (see [Saved data](#saved-data)).
+- `chart:<name>` does not take `Type`: the edit fails and names `object:<name>`.
+- Not possible in RptKit: a chart in the Group layout made a type of another family, `UserDefined`, the `Stock` subtypes, a horizontal type the Chart Expert draws only upright, and a `Gantt` chart drawn on two fields. `Stock`, `Bubble` and `Gantt` draw nothing with one value: the edit warns.
 
 ## Chart templates
 
@@ -970,7 +984,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
   - a Flash object's data bindings.
 - **Charts:**
   - a new chart in the Group, Cross-Tab or OLAP layout, on a database field the report does not read yet, or a horizontal numeric-axis chart other than `NumericBar`;
-  - `Type`, and the template as a whole;
+  - `Type` through `chart:` (it is `ChartStyle.Type` on `object:`); a Group-layout chart made a type of another family, `UserDefined`, the `Stock` subtypes and a `Gantt` chart on two fields; the template as a whole;
   - `chart:` properties other than the titles' `label` and `Visibility`, and in a report with saved records a title made to appear or go;
   - picture and texture fills, and highlights with a condition other than "is equal to";
   - the chart object's `Name` and the settings not listed under [Charts](#charts), and in a report with saved records its `Width`, `Height` and `Format.EnableSuppress`.
