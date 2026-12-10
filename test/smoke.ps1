@@ -1,6 +1,6 @@
-# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, adds parameters and removes one,
-# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
-# Crystal Reports could not open, fails, writes nothing and says why.
+# Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
+# adds parameters and removes one, reads the edits back, checks a formula, runs a session, and checks that an edit
+# RptKit cannot make, or a report Crystal Reports could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
 # Works in a temporary folder and prints PASS or what failed.
@@ -52,6 +52,7 @@ try {
 	# A table, a group on each of two of its fields (the second added before the first), and one of them removed.
 	Run 'edit: groups' @('edit', "$tmp\edited.rpt", (Join-Path $PSScriptRoot 'groups.json'), "$tmp\grouped.rpt") | Out-Null
 	if ((Run 'inspect' @('inspect', "$tmp\grouped.rpt", 'group:1', '2')) -notmatch '"FormulaForm": "\{Orders.Country\}"') { throw 'FAIL: the group added first was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\grouped.rpt", 'group:3', '2')) -notmatch '"DateCondition": "Quarterly"') { throw "FAIL: the date group's condition was not read back" }
 	$city = Run 'inspect' @('inspect', "$tmp\grouped.rpt", 'group:2', '2')
 	if ($city -notmatch '"FormulaForm": "\{Orders.City\}"' -or $city -notmatch '"DescendingOrder"') { throw 'FAIL: the group added last was not read back' }
 	if ((Run 'inspect' @('inspect', "$tmp\grouped.rpt", 'area:CityHeader', '1')) -notmatch '"GroupHeader"') { throw "FAIL: the group's header was not read back" }

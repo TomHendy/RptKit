@@ -753,10 +753,9 @@ final class NewObjects {
 			return null;
 		}
 		// a summary, as the outline lists it
-		String norm = squash(t);
 		for (int i = 0; i < r.summaries.size(); i++) {
 			Report.Summary s = r.summaries.get(i);
-			if (squash(rptkit.core.LogicInspect.summaryText(r, s)).equalsIgnoreCase(norm)) {
+			if (rptkit.core.LogicInspect.names(r, s, t)) {
 				// the runtime names the field "<operation> of <field>" (probe sumf: "Sum of @Line_Debit"); the 113 name is empty
 				String nm = SummaryHandlers.labelOf(s);
 				x.kind = 2; x.index = i; x.ref = nm; x.heading = nm; x.valueType = s.valueType;
@@ -782,9 +781,6 @@ final class NewObjects {
 		throw new EditError(e.label() + ": GroupName field object can only be added or moved to sections in the associated group header or group footer.");
 	}
 
-	static final String[] DATE_CONDITIONS = {"daily", "weekly", "biweekly", "semimonthly", "monthly", "quarterly",
-			"semiannually", "annually", "by second", "by minute", "by hour", "by AMPM"};
-
 	/**
 	 * A group name field, "GroupName ({field})" (or "GroupName ({field}, \"monthly\")" for a date group), as the outline
 	 * names it: a reference of kind 4 to the group's name record (121) in the field block, named as that record is
@@ -804,10 +800,9 @@ final class NewObjects {
 				String f = grp.field.startsWith("{") ? grp.field : "{" + grp.field + "}";
 				FieldRef of = field(e, r, f);
 				int vt = of == null ? 11 : of.valueType;
-				// a date or date-time group always names its condition: "daily" is condition 0 (gdR, gn1)
-				boolean dated = grp.conditionKind != 0 || vt == 9 || vt == 15;
-				String cond = pass == 0 && dated && grp.dateCondition >= 0 && grp.dateCondition < DATE_CONDITIONS.length
-						? ", \"" + DATE_CONDITIONS[grp.dateCondition] + "\"" : "";
+				// a date, time or date-time group always names its condition: "daily" is condition 0 (gdR, gn1)
+				int c = Report.Group.condition(vt, grp.conditionKind, grp.dateCondition);
+				String cond = pass == 0 && c >= 0 ? ", \"" + Report.Group.CONDITIONS[c] + "\"" : "";
 				String ds = "GroupName (" + f + cond + ")";
 				if (!squash(ds).equals(want)) continue;
 				for (int i = 0; i < r.groupNames.size(); i++) {

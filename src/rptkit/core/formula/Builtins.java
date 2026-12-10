@@ -148,6 +148,13 @@ final class Builtins {
                 }
             }
             f.sigs.addAll(more);
+            // a date, time or date-time group takes its condition after it: Sum ({x}, {date}, "monthly")
+            for (Sig g : new ArrayList<>(f.sigs)) {
+                if (!g.group || !g.params[g.params.length - 1].equals("FDT")) continue;
+                String[] p = Arrays.copyOf(g.params, g.params.length + 1);
+                p[p.length - 1] = "S";
+                if (have.add(String.join(",", p))) f.sigs.add(new Sig(p, g.ret, true));
+            }
         }
         for (String s : SPECIAL) FNS.put(s, new Fn(s, ""));
     }

@@ -428,10 +428,13 @@ final class Checker {
             if (r.error != null) error("type", r.error, r.at == null ? n : r.at);
             String k = key(f.name);
             if (r.group && sym != null && sym.checksGroups()) {
-                Node g = null;
+                Node g = null, c = null;
                 for (int i = k.equals("groupname") ? 0 : 1; i < n.kids.size(); i++)
-                    if (n.kids.get(i).kind == Node.K.FIELD) g = n.kids.get(i);
-                if (g != null && !sym.isGroup(g.text)) error("value", "There must be a group that matches this field.", n);
+                    if (n.kids.get(i).kind == Node.K.FIELD) {
+                        g = n.kids.get(i);
+                        c = i + 1 < n.kids.size() && n.kids.get(i + 1).kind == Node.K.STRING ? n.kids.get(i + 1) : null;
+                    }
+                if (g != null && !sym.isGroup(g.text, c == null ? null : c.text)) error("value", "There must be a group that matches this field.", n);
             }
             if ((k.equals("previous") || k.equals("next") || k.equals("previousisnull") || k.equals("nextisnull"))
                     && !n.kids.isEmpty() && n.kids.get(0).kind == Node.K.FIELD) {

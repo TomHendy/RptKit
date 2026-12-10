@@ -56,8 +56,8 @@ public final class GroupAddHandlers {
 		Report r = e.scope();
 		Map<String, Object> values = e.values();
 		for (String k : Edit.hashOrder(values.keySet()))
-			if (!k.equals("ConditionField") && !k.equals("Sort.Direction"))
-				throw new EditError(e.label() + ": a new group takes ConditionField and Sort.Direction; set " + k + " on group:<n> once it is added");
+			if (!k.equals("ConditionField") && !k.equals("Sort.Direction") && !k.equals(GroupDates.KEY))
+				throw new EditError(e.label() + ": a new group takes ConditionField, Sort.Direction and " + GroupDates.KEY + "; set " + k + " on group:<n> once it is added");
 		Object fo = values.get("ConditionField");
 		if (!(fo instanceof String) || ((String) fo).trim().isEmpty())
 			throw new EditError(e.label() + ": ConditionField: the field to group on, in formula form ({Table.Field}, {@Formula})");
@@ -95,6 +95,7 @@ public final class GroupAddHandlers {
 		if (groupable && f.kind == 1) groupable = rptkit.core.FormulaReport.symbols(r).recurs(f.ref.substring(1));
 		if (!groupable) throw new EditError(e.label() + ": Cannot group on the given group condition field.");
 		for (Report.Group g : r.groups) if (g.field != null && g.field.equalsIgnoreCase(f.ref)) throw new EditError(e.label() + ": The grouping already exists.");
+		int condition = values.containsKey(GroupDates.KEY) ? GroupDates.code(e, f.valueType, values.get(GroupDates.KEY)) : 0;
 
 		if (e.doc.hasSavedData()) e.doc.dropSavedDataAs(ADDED);
 		if (f.newDbField != null) {
@@ -141,6 +142,7 @@ public final class GroupAddHandlers {
 			g.field = f.ref;
 			g.kind = f.kind;
 			g.index = f.index;
+			g.dateCondition = condition;
 			g.direction = d;
 			g.direction2 = d;
 			g.direction3 = d;

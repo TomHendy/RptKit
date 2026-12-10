@@ -1108,7 +1108,7 @@ public final class Inspect {
 		StringBuilder b = new StringBuilder();
 		for (int i = 0; i < o.paragraphs.size(); i++) {
 			if (i > 0) b.append("\n");
-			for (Element e : o.paragraphs.get(i).elements) b.append(e.text != null ? e.text : e.field);
+			for (Element e : o.paragraphs.get(i).elements) b.append(e.text != null ? e.text : e.shown != null ? e.shown : e.field);
 		}
 		return b.toString();
 	}
@@ -1129,7 +1129,7 @@ public final class Inspect {
 			Obj x = new Obj(e.text != null ? "(ParagraphTextElement)" : "(ParagraphFieldElement)");
 			x.put("CharacterSpacing", e.charSpacing);
 			if (e.text == null) {
-				x.put("DataSource", e.field);
+				x.put("DataSource", e.shown != null ? e.shown : e.field);
 				x.put("FieldFormat", fieldFormat(e.fieldFormat != null ? e.fieldFormat : new Report.FieldFormat(), e.valueType));
 				x.put("FieldKind", fieldKind(e.refKind));
 			}

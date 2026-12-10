@@ -124,6 +124,7 @@ public final class Report {
 	public static final class Element {
 		public String text; // a text run
 		public String field; // or an embedded field, in formula form
+		public String shown; // a group name field as the outline names it, GroupName ({field})
 		public Font font;
 		public int color;
 		public int charSpacing; // text runs: the last s32 of 194
@@ -329,6 +330,20 @@ public final class Report {
 		public int direction; // 0 ascending, 1 descending, 2 original, 3 specified
 		public int dateCondition, conditionKind; // 229 after the field: [3], [2] (0 none)
 		public boolean formula;
+		public int valueType = -1; // the group field's, once its formulas are typed
+
+		/** The date conditions as formulas name them ("monthly", "by AMPM"). */
+		public static final String[] CONDITIONS = {"daily", "weekly", "biweekly", "semimonthly", "monthly", "quarterly", "semiannually", "annually",
+				"by second", "by minute", "by hour", "by AMPM"};
+
+		/** Its date condition, from 0 (daily) to 11 (by AM/PM), or -1 when its field is not a date, time or date-time. */
+		public int condition() { return condition(valueType, conditionKind, dateCondition); }
+
+		/** A time group stores its condition counted from by second. */
+		public static int condition(int valueType, int conditionKind, int code) {
+			int c = valueType == 10 ? code + 8 : valueType == 9 || valueType == 15 || conditionKind != 0 ? code : -1;
+			return c >= 0 && c < CONDITIONS.length ? c : -1;
+		}
 	}
 
 	public static final class Sort {

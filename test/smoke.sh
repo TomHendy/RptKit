@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, adds parameters and removes one,
-# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
-# Crystal Reports could not open, fails, writes nothing and says why.
+# Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
+# adds parameters and removes one, reads the edits back, checks a formula, runs a session, and checks that an edit
+# RptKit cannot make, or a report Crystal Reports could not open, fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -28,6 +28,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # A table, a group on each of two of its fields (the second added before the first), and one of them removed.
 "$rptkit" edit "$tmp/edited.rpt" "$here/groups.json" "$tmp/grouped.rpt" > "$tmp/groups.txt" 2>&1 || { cat "$tmp/groups.txt" >&2; fail "edit: groups"; }
 "$rptkit" inspect "$tmp/grouped.rpt" group:1 2 | grep -q '"FormulaForm": "{Orders.Country}"' || fail "the group added first was not read back"
+"$rptkit" inspect "$tmp/grouped.rpt" group:3 2 | grep -q '"DateCondition": "Quarterly"' || fail "the date group's condition was not read back"
 "$rptkit" inspect "$tmp/grouped.rpt" group:2 2 > "$tmp/city.txt" || fail "inspect group:2"
 grep -q '"FormulaForm": "{Orders.City}"' "$tmp/city.txt" && grep -q '"DescendingOrder"' "$tmp/city.txt" || fail "the group added last was not read back"
 "$rptkit" inspect "$tmp/grouped.rpt" area:CityHeader 1 | grep -q '"GroupHeader"' || fail "the group's header was not read back"
