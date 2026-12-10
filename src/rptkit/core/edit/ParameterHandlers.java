@@ -752,6 +752,8 @@ public final class ParameterHandlers {
 
 	static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile(" id=\"(\\d+)\"");
 
+	static String value(String v) { return v == null || v.isEmpty() ? "<Value/>" : "<Value>" + esc(v) + "</Value>"; }
+
 	/** Replaces the rows of the parameter's PickList in every segment that has one (not {@code <PickList/>}). */
 	static void pickList(List<rptkit.core.Report.Segment> pm, String name, List<String[]> rows) {
 		for (rptkit.core.Report.Segment g : pm) {
@@ -779,8 +781,7 @@ public final class ParameterHandlers {
 				StringBuilder b = new StringBuilder();
 				int id = base;
 				for (String[] row : rows)
-					b.append("<Row xsi:type=\"PromptPickListRow\" id=\"").append(++id).append("\"><Values><Value>").append(esc(row[0])).append("</Value><Value>")
-							.append(esc(row[1])).append("</Value></Values></Row>");
+					b.append("<Row xsi:type=\"PromptPickListRow\" id=\"").append(++id).append("\"><Values>").append(value(row[0])).append(value(row[1])).append("</Values></Row>");
 				int delta = rows.size() - oldCount;
 				String tail = x.substring(rc);
 				if (delta != 0) {

@@ -141,7 +141,7 @@ An edit RptKit cannot make (see [Limits](#limits)) is an error that names it and
 
 ### new
 
-`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)) and group on them (see [add](#add)), or start from an existing report that already has them. Parameters cannot be added by RptKit (see [Limits](#limits)), so a report that needs them is better started from an existing report that has them, or set up in the designer first.
+`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)) and group on them (see [add](#add)), or start from an existing report that already has them. Parameters are added with `add parameter` (see [Parameters](#parameters)).
 
 ### version
 
@@ -157,7 +157,7 @@ A target is `[subreport:<Name>/]<kind>[:<name>]`.
 | `section` | the section's name | ✓ | `Height`, `Name`, `Index`, `Format.*` | ✓ | ✓ |
 | `area` | the area's name | ✓ | `Name`, `Format.*` | | |
 | `formula` | its name, without `@` | ✓ | ✓ | ✓ | ✓ |
-| `parameter` | its name, without `?` | ✓ | ✓ (see [Parameters](#parameters)) | – | – |
+| `parameter` | its name, without `?` | ✓ | ✓ (see [Parameters](#parameters)) | ✓ | ✓ |
 | `runningtotal` | its name, without `#` | ✓ | ✓ | ✓ | ✓ |
 | `groupsort` | the group's number, from 1 | ✓ | ✓ (see [Group sort and Top N](#group-sort-and-top-n)) | | |
 | `alert` | its name | ✓ | ✓ | ✓ | ✓ |
@@ -275,6 +275,7 @@ By kind:
 | `runningtotal` | new or a copy | New: `values.SummarizedField` and `values.Operation`, and when it evaluates and resets (see [Running totals](#running-totals)). |
 | `alert` | new or a copy | `values.Condition` (a formula), `values.Message`, `values.MessageFormula`, `values.Enabled` (see [Alerts](#alerts)). A copy can come from a subreport: `"copy": "subreport:Usage/alert:Late"`. |
 | `link` | new or a copy | `values.SourceTableAlias`, `values.TargetTableAlias`, `values.JoinOperator`, `values.FieldLinks`. Both tables must already be in the report. |
+| `parameter` | new | `values.Type` (`xsd:string` by default) and the settings `set` takes but `Name` (see [Parameters](#parameters)), and `IsOptionalPrompt`. It goes last. |
 | `subreportlink` | new, `subreportlink:<subreport>` | `values.MainReportFieldName`, and `SubreportFieldName` or `LinkedParameterName` (see [Subreport links](#subreport-links)). It goes last. |
 | `customfunction` | new or a copy | Give `Text`, the whole function, and `Syntax` (`Crystal`, `Basic`). Main report only. |
 | `summary` | new | `values.SummarizedField`, `values.Operation`, and `values.Group` (a number; leave it out for a grand total). |
@@ -291,7 +292,7 @@ A copy comes from the same report or subreport as the target. Only an alert can 
 
 ## remove
 
-`{"remove": <target>}` removes an object, section, formula, running total, summary, record sort, group, alert, link, subreport link, custom function, table or SQL Expression. Parameters are removed in the designer.
+`{"remove": <target>}` removes an object, section, formula, parameter, running total, summary, record sort, group, alert, link, subreport link, custom function, table or SQL Expression.
 - Removing a formula, running total or table also removes the field objects and summaries that show it. A warning lists what went with it, and names the formulas that no longer compile.
 - A formula that a condition formula, selection, sort, group, chart or text element uses cannot be removed: change what uses it first.
 - A section can only be removed while its area has another section. Its objects go with it.
@@ -335,7 +336,7 @@ A wrong name is an error that lists the names that place has. A formula that doe
 
 ## Parameters
 
-A parameter is changed with `set`; adding and removing parameters is the designer's. Its values are given as JSON lists and values:
+A parameter is added with `add`, changed with `set` and removed with `remove`. Its values are given as JSON lists and values:
 
 ```json
 {"set": "parameter:Region", "values": {
@@ -350,7 +351,9 @@ A parameter is changed with `set`; adding and removing parameters is the designe
 - `InitialValues`, the values the prompt starts with, takes the same list, on number, currency, date, time and date-time parameters, one value unless `AllowMultiValue`.
 - `Name` renames it (see [Renaming](#renaming)).
 - `inspect` shows a time as a date-time on 1970-01-01.
-- Not possible in RptKit: limits on time and date-time parameters, a date limit set back to `null`, limits on a command's or stored procedure's parameter, initial values of string and Boolean parameters, `IsOptionalPrompt`, `DefaultValueSortOrder`, `DefaultValueDisplayType`, and dynamic or cascading pick lists. `inspect` shows them all, including `DynamicPickList`.
+- **A new parameter**, `{"add": "parameter:Since", "values": {"Type": "xsd:date", "Description": "Orders since", "IsOptionalPrompt": true}}`, takes `Type` (`xsd:string` when left out), `Description`, `AllowCustomCurrentValues` (`true` by default), `AllowMultiValue`, `AllowNullValue`, `ValueRangeKind`, `EditMask`, `IsOptionalPrompt` (taken only when it is added), `DefaultValues`, `MinimumValue`, `MaximumValue` and `InitialValues`. It goes last in its report's parameters and prompts, with a prompt group of its own (`Since Prompt Group`), as Crystal's runtime adds one. A name is refused when the report has a parameter of that name in any case ("The parameter field already exists."), when it is empty or has `{` or `}`; `ValueRangeKind` `DiscreteAndRange` needs `AllowMultiValue`. A new parameter has no value yet: see [Saved data](#saved-data) before a selection or object uses it.
+- **Removing a parameter** takes it and its prompt away; the prompt ids that follow are numbered again, and a report left without parameters loses its prompts. A parameter that a formula, condition formula, selection, field or text object, sort, group, summary or subreport link uses cannot be removed ("Field is in use", with what uses it), nor can a command's or stored procedure's parameter. Its saved value goes with the saved data.
+- Not possible in RptKit: limits on time and date-time parameters, a date limit set back to `null`, limits on a command's or stored procedure's parameter, initial values of string and Boolean parameters, `IsOptionalPrompt` once it is added, `DefaultValueSortOrder`, `DefaultValueDisplayType`, and dynamic or cascading pick lists. `inspect` shows them all, including `DynamicPickList`.
 
 ## Text objects
 
@@ -935,9 +938,9 @@ Not checked, or not measured:
 RptKit never reads the database and never draws a report: see a change in the Crystal Reports designer, or run it on the server. These are made in the designer; an edit that asks for one fails with an error ending `(use the Crystal Reports designer)`, and nothing is written.
 
 - **Report logic:**
-  - adding or removing parameters; adding a group before, or removing a group before, one that has a Top N, group name or sort formula of its own or is sorted by a summary; removing a group that a text, chart or cross-tab elsewhere depends on;
+  - adding a group before, or removing a group before, one that has a Top N, group name or sort formula of its own or is sorted by a summary; removing a group that a text, chart or cross-tab elsewhere depends on;
   - a group's date settings and condition formulas; a group's field in specified order or hierarchical grouping, or changed between a date, time or date-time field and another; a sort's field once it is added;
-  - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt`, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
+  - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt` once it is added, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
   - a group sort on a summary the report does not have yet, or on another group's summary;
   - removing a running total that another running total's condition, a condition formula or a text object uses;
   - removing a formula that a condition formula, selection, sort, group, chart or text element uses; a new text that no longer reads the database for a formula a chart or cross-tab groups on.
@@ -1095,6 +1098,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
   - `Type` (`xsd:decimal`, `currency`, `xsd:boolean`, `xsd:date`, `xsd:string`, `xsd:dateTime`, `xsd:time`). A date's initial values become the date at midnight, or midnight; a number's become text (`3.0`). Default values and limits the new type keeps are converted: a number's become text (`1.5`), a date, time or date-time keeps its date, its time or both (a time's date is 1970-01-01, a date's time midnight), the pick list keeps its order, and a limit not set stays unset. A type the default values, limits or current values cannot take is refused. The formulas that no longer compile lose their dependencies.
   - `DefaultValues` (number, currency, string, Boolean, date, time and date-time parameters; a date, time or date-time list is sorted by value), `MinimumValue` and `MaximumValue` (number, currency, string and date parameters, checked against each other, the default values and the current values), `InitialValues` (number, currency, date, time and date-time parameters; a `Description` is not kept).
   - Each changes both the parameter and its prompt. A command's or stored procedure's parameter takes no `MinimumValue` or `MaximumValue`, nor `DefaultValues` when its prompt spells its name otherwise than the command does.
+  - `add` writes the parameter record (over its field record), counts it in the field block, takes the id after every parameter id of the report and its subreports, and adds its Parameter MetaObject and prompt group to the PromptManager's three segments, making the PromptManager and its Contents index when the report has none; then sets the values as `set` does. `remove` refuses a parameter the save would find in use, takes the records and MetaObjects away, numbers the segments' ids again and drops an empty PromptManager. Both are byte for byte what the runtime's ParameterFieldController writes, but for the new GUIDs.
 - **summary:** `add` (with the field object that shows it, placed in the group's footer; a database field the report does not use yet joins its field list), `set` (`Operation`, `OperationParameter`, the fields, `Group`), `remove` (with the field objects and the group sort on it; the group goes back to ascending order).
 - **runningtotal:** `add` (also with `copy`), `set` (every property, conditions on a field, a group or a formula), `Name` (every formula, field object and summary that uses it follows), `remove` (with the field objects that show it and its condition formulas; the formulas that used it stop compiling, with a warning).
 - **groupsort:<n>:** `Direction`, `SortField` (the group's field, or a summary of this group), `NIndividualGroups`, `DiscardOthers`, `NotInTopBottomName`, `WithTies`, `PercentageValue` and `ConditionFormulas[Count]`, with range checks.

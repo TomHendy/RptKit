@@ -1,0 +1,6 @@
+[
+  {"add": "parameter:Region", "values": {"Description": "Which country?", "DefaultValues": ["USA", "Canada"]}},
+  {"add": "parameter:Since", "values": {"Type": "xsd:date"}},
+  {"set": "selection:record", "values": {"Text": "{Orders.Country} = {?Region}"}},
+  {"remove": "parameter:Since"}
+]

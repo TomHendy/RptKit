@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, reads the edits back, checks a
-# formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports could not open, fails,
-# writes nothing and says why.
+# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, adds parameters and removes one,
+# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
+# Crystal Reports could not open, fails, writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -35,10 +35,15 @@ echo '[{"remove": "group:1"}]' > "$tmp/ungroup.json"
 "$rptkit" edit "$tmp/grouped.rpt" "$tmp/ungroup.json" "$tmp/ungrouped.rpt" > "$tmp/ungroup.txt" 2>&1 || { cat "$tmp/ungroup.txt" >&2; fail "edit: remove group"; }
 "$rptkit" inspect "$tmp/ungrouped.rpt" group:1 2 | grep -q '"FormulaForm": "{Orders.City}"' || fail "the group left was not read back"
 
+# Two parameters, one used by the record selection and the other removed.
+"$rptkit" edit "$tmp/grouped.rpt" "$here/parameters.json" "$tmp/prompted.rpt" > "$tmp/parameters.txt" 2>&1 || { cat "$tmp/parameters.txt" >&2; fail "edit: parameters"; }
+"$rptkit" inspect "$tmp/prompted.rpt" parameter:Region 1 | grep -q '"Description": "Which country?"' || fail "the parameter added was not read back"
+! "$rptkit" inspect "$tmp/prompted.rpt" | grep -q '"Since"' || fail "the parameter removed is still there"
+
 # An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
-echo '[{"add": "parameter:Region", "values": {"ValueType": "String"}}]' > "$tmp/parameter.json"
+echo '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' > "$tmp/parameter.json"
 rc=0
-"$rptkit" edit "$tmp/edited.rpt" "$tmp/parameter.json" "$tmp/parameter.rpt" > "$tmp/parameter.txt" 2>&1 || rc=$?
+"$rptkit" edit "$tmp/prompted.rpt" "$tmp/parameter.json" "$tmp/parameter.rpt" > "$tmp/parameter.txt" 2>&1 || rc=$?
 [ "$rc" -eq 1 ] || fail "an edit RptKit cannot make gave exit $rc, not 1"
 [ ! -e "$tmp/parameter.rpt" ] || fail "an edit RptKit cannot make wrote a file"
 grep -q 'use the Crystal Reports designer' "$tmp/parameter.txt" || fail "an edit RptKit cannot make does not say to use the designer: $(cat "$tmp/parameter.txt")"

@@ -1,6 +1,6 @@
-# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, reads the edits back, checks a
-# formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports could not open, fails,
-# writes nothing and says why.
+# Smoke test: makes a blank report, edits it, adds a table and groups and removes one, adds parameters and removes one,
+# reads the edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report
+# Crystal Reports could not open, fails, writes nothing and says why.
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1                      the source checkout's rptkit.cmd
 #   powershell -ExecutionPolicy Bypass -File test\smoke.ps1 <unpacked release>   a release's rptkit.cmd
 # Works in a temporary folder and prints PASS or what failed.
@@ -60,10 +60,15 @@ try {
 	Run 'edit: remove group' @('edit', "$tmp\grouped.rpt", $ungroup, "$tmp\ungrouped.rpt") | Out-Null
 	if ((Run 'inspect' @('inspect', "$tmp\ungrouped.rpt", 'group:1', '2')) -notmatch '"FormulaForm": "\{Orders.City\}"') { throw 'FAIL: the group left was not read back' }
 
+	# Two parameters, one used by the record selection and the other removed.
+	Run 'edit: parameters' @('edit', "$tmp\grouped.rpt", (Join-Path $PSScriptRoot 'parameters.json'), "$tmp\prompted.rpt") | Out-Null
+	if ((Run 'inspect' @('inspect', "$tmp\prompted.rpt", 'parameter:Region', '1')) -notmatch '"Description": "Which country\?"') { throw 'FAIL: the parameter added was not read back' }
+	if ((Run 'inspect' @('inspect', "$tmp\prompted.rpt")) -match '"Since"') { throw 'FAIL: the parameter removed is still there' }
+
 	# An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 	$parameter = Join-Path $tmp 'parameter.json'
-	Set-Content -Path $parameter -Value '[{"add": "parameter:Region", "values": {"ValueType": "String"}}]' -Encoding ASCII
-	$code = Invoke-Rptkit @('edit', "$tmp\edited.rpt", $parameter, "$tmp\parameter.rpt")
+	Set-Content -Path $parameter -Value '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' -Encoding ASCII
+	$code = Invoke-Rptkit @('edit', "$tmp\prompted.rpt", $parameter, "$tmp\parameter.rpt")
 	if ($code -ne 1) { throw "FAIL: an edit RptKit cannot make gave exit $code, not 1" }
 	if (Test-Path "$tmp\parameter.rpt") { throw 'FAIL: an edit RptKit cannot make wrote a file' }
 	if (($script:out + $script:err) -notmatch 'use the Crystal Reports designer') { throw 'FAIL: an edit RptKit cannot make does not say to use the designer' }

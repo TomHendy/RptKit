@@ -64,14 +64,14 @@ On Linux, `rptkit` compiles itself on its first run and again whenever a source 
 - **Sections and areas:** height, name, order and their Section Expert settings. Sections can be added and removed.
 - **Formulas and selection:** formulas, custom functions, and the record, group and saved data selection formulas. Formulas, parameters and running totals can be renamed, and what uses them follows.
 - **Formatting formulas:** the designer's x+2 buttons, on objects, sections and areas.
-- **Report logic:** an existing parameter's settings and pick list, running totals, summaries, alerts, record sorts (added, removed, their direction), group sorts and Top N, a group's field and direction, groups in specified order with named groups, hierarchical groups, and adding and removing groups.
+- **Report logic:** parameters (added, removed, their settings and pick list), running totals, summaries, alerts, record sorts (added, removed, their direction), group sorts and Top N, a group's field and direction, groups in specified order with named groups, hierarchical groups, and adding and removing groups.
 - **Cross-tabs:** their style flags, rows' and columns' formats, and the objects in their cells.
 - **Charts:** new ones in the Chart Expert's Advanced layout; an existing Advanced-layout chart's fields and values, in a report or a subreport; color highlighting; titles and which show; single template records, such as one series' color; gradient fills; the Chart Expert settings that only the designer's chart record holds (data labels, legend position, label aliases and the like).
 - **Tables:** where a table is and its connection, new connection properties, new tables, views and commands with their fields given by hand, a table's fields as Verify Database sets them, joins, SQL Expressions and subreport links.
 - **Report settings:** report options, summary info, page setup and printer; the font table's families.
 
 Made in the designer, not by RptKit (API.md lists them all under "Limits"):
-- adding or removing parameters, and a group's date settings;
+- a group's date settings;
 - dynamic and cascading pick lists;
 - new cross-tabs, and their rows, columns and summaries;
 - a chart's type, fonts, legend, axes and other properties, Group-layout charts, and picture fills;
