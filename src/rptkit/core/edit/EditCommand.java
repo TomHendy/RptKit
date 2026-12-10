@@ -116,8 +116,8 @@ public final class EditCommand {
 			byte[] bytes = doc.encode();
 			warnings.addAll(doc.saveWarnings);
 			// the output must read back
-			check(bytes, name);
-			return bytes;
+			SaveChecks.textFormulas(doc.opened, check(bytes, name), errors);
+			return errors.isEmpty() ? bytes : null;
 		} catch (IOException | RuntimeException e) {
 			errors.add("save: the report cannot be saved: " + e.getMessage());
 			if (System.getenv("RPT_DEBUG") != null) e.printStackTrace();
@@ -144,9 +144,9 @@ public final class EditCommand {
 	}
 
 	/** The encoded file must decode and read as a model again. */
-	static void check(byte[] bytes, Path name) throws IOException {
+	static rptkit.core.model.Report check(byte[] bytes, Path name) throws IOException {
 		rptkit.core.model.Source s = rptkit.core.model.Source.read(bytes);
 		s.verify();
-		rptkit.core.model.ModelReader.read(s, name.getFileName().toString());
+		return rptkit.core.model.ModelReader.read(s, name.getFileName().toString());
 	}
 }

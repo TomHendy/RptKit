@@ -222,8 +222,9 @@ final class BasicParser {
             }
             return new Node(Node.K.ASSIGN, t.start, v.end).add(lhs, v);
         }
-        // a call made for its effect: the evaluation-time functions
-        if (Builtins.EVALUATION_TIME.contains(w)) return target;
+        // a call made for its effect, its value unused: the evaluation-time functions, and any function (measured:
+        // Replace (...), Len (...), CurrentDate)
+        if (Builtins.EVALUATION_TIME.contains(w) || Builtins.get(w) != null) return target;
         throw new ParseError(STATEMENT, t.start, t.end);
     }
 

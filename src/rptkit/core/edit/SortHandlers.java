@@ -3,13 +3,16 @@ package rptkit.core.edit;
 import java.util.List;
 import java.util.Map;
 import rptkit.core.Tslv;
+import rptkit.core.model.GroupRecord;
 import rptkit.core.model.Rec;
 import rptkit.core.model.Report;
 
 /**
- * Record sorts and groups: "set sort:<n>" (Direction) and "set group:<n>" (Sort.Direction ascending or descending).
+ * Record sorts and groups: "add sort[:<n>]" (SortField, Direction), "remove sort:<n>", "set sort:<n>" (Direction) and
+ * "set group:<n>" (Sort.Direction ascending or descending).
  *
- * A record sort is a 41 in the report body: str field, 3 bytes, u8 direction (0 ascending, 1 descending). A group is a
+ * A record sort is a 41 in the report body, before the group sorts: str field, u8 kind, u16 index, u8 direction (0
+ * ascending, 1 descending); the body's 102 counts them at own [38]. A group is a
  * 229 in its group header/footer pair (136): str field, 6 bytes, [4] and [5] the direction (also the record's last byte;
  * 3 is specified order, whose 231/233 children and order formula the engine does not rewrite yet). Learned from the oracle (a sort's
  * Direction changes only that byte; its SortField cannot be changed: "Unable to change the sorting field of a sort
@@ -20,7 +23,87 @@ public final class SortHandlers {
 
 	public static void register(Registry r) {
 		r.verb("set", "sort", SortHandlers::sort);
+		r.verb("add", "sort", SortHandlers::add);
+		r.verb("remove", "sort", SortHandlers::remove);
 		r.verb("set", "group", SortHandlers::group);
+	}
+
+	static void add(Edit e) throws EditError {
+		Report scope = e.scope();
+		Map<String, Object> values = e.values();
+		List<String> keys = Edit.hashOrder(values.keySet());
+		for (String k : keys)
+			if (!k.equals("Direction") && !k.equals("SortField")) throw new EditError(e.label() + ": Sort has no property " + k + " that can be set (it has Direction, SortField)");
+		if (!(values.get("SortField") instanceof String) || ((String) values.get("SortField")).trim().isEmpty())
+			throw new EditError(e.label() + ": SortField: the field to sort on, in formula form ({Table.Field}, {@Formula})");
+		String form = ((String) values.get("SortField")).trim();
+		int d = values.containsKey("Direction") ? code(Val.enumeration(new Path("Direction"), values.get("Direction"), DIRECTIONS)) : 0;
+		if (d < 0) throw new EditError(e.label() + ": The sort direction is not valid.");
+		int at = e.name.isEmpty() ? scope.sorts.size() + 1 : number(e, scope.sorts.size() + 1, "place");
+		NewObjects.FieldRef f;
+		try {
+			f = NewObjects.fieldOrNew(e, scope, form);
+		} catch (EditError x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		if (f == null) throw new EditError(e.label() + ": no field " + form);
+		boolean sortable = (f.kind == 0 || f.kind == 1 || f.kind == 10) && (f.valueType < 12 || f.valueType == 15);
+		if (sortable && f.kind == 1) sortable = rptkit.core.FormulaReport.symbols(scope).recurs(f.ref.substring(1));
+		if (!sortable) throw new EditError(e.label() + ": Cannot sort on the field.");
+		for (Report.Sort s : scope.sorts) if (s.field.equalsIgnoreCase(f.ref)) throw new EditError(e.label() + ": The sorting already exists");
+		for (Report.Group g : scope.groups) if (g.field != null && g.field.equalsIgnoreCase(f.ref)) throw new EditError(e.label() + ": The sorting already exists");
+		if (f.newDbField != null) {
+			NewObjects.addDbField(e, scope, f, false);
+			NewDbFields.added(e, f.ref);
+			NewObjects.reload(e);
+			scope = e.scope();
+			f = NewObjects.field(e, scope, form);
+		}
+		Records rs = FormulaHandlers.contents(e, scope);
+		int pos = -1;
+		if (at <= scope.sorts.size()) pos = rs.indexOf(scope.sorts.get(at - 1).rec.src);
+		else if (!scope.sorts.isEmpty()) pos = rs.end(scope.sorts.get(scope.sorts.size() - 1).rec.src) + 1;
+		else if (!scope.groupSorts.isEmpty()) pos = rs.indexOf(scope.groupSorts.get(0).rec.src);
+		else {
+			// the first goes after the 108 and the 119s that follow it
+			Rec after = null;
+			for (Rec k : scope.body.kids) {
+				if (k.tag == 108) after = k;
+				else if (after != null && k.tag == 119) after = k;
+				else if (after != null) break;
+			}
+			pos = after != null ? rs.end(after.src) + 1 : GroupSortHandlers.position41(scope, rs, Integer.MAX_VALUE);
+		}
+		byte[] b = Bytes.cat(Bytes.str(f.ref), new byte[] {(byte) f.kind, (byte) (f.index >> 8), (byte) f.index, (byte) d});
+		rs.insert(pos, new java.util.ArrayList<>(List.of(ConditionHandlers.make(41, b))));
+		count(rs);
+		staleChart(e);
+		FormulaHandlers.reload(e);
+		e.change(e.label() + ": added");
+	}
+
+	static void remove(Edit e) throws EditError {
+		Report scope = e.scope();
+		int n = number(e, scope.sorts.size(), "sort");
+		Records rs = FormulaHandlers.contents(e, scope);
+		rs.removeGroup(scope.sorts.get(n - 1).rec.src);
+		count(rs);
+		staleChart(e);
+		FormulaHandlers.reload(e);
+		e.change(e.label() + ": removed");
+	}
+
+	/** 102 own [38]: the number of record sorts. */
+	static void count(Records rs) {
+		int c = 0;
+		for (Tslv.Record r : rs.list()) if (r.tag() == 41 && r.length() > 0 && !SummaryHandlers.summarySort(r)) c++;
+		for (Tslv.Record r : rs.list()) {
+			if (r.tag() != 102) continue;
+			Layered l = new Layered(r);
+			byte[] own = Bytes.copy(l.own(0));
+			if (own.length > 38 && (own[38] & 0xff) != c) { own[38] = (byte) c; l.setOwn(0, own); l.commit(); }
+			return;
+		}
 	}
 
 	/** The runtime's SortDirection names, in its message's order; the records hold 0 ascending, 1 descending. */
@@ -86,6 +169,19 @@ public final class SortHandlers {
 		int n = number(e, recs.size(), "group");
 		Map<String, Object> values = e.values();
 		List<String> keys = Edit.hashOrder(values.keySet());
+		if (values.containsKey("ConditionField")) {
+			for (String k : keys)
+				if (!k.equals("ConditionField") && !k.equals("Sort.Direction"))
+					throw new EditError(e.label() + ": set " + k + " with ConditionField is not possible in RptKit (set them one edit at a time)");
+			regroup(e, n, values.get("ConditionField"));
+			if (!values.containsKey("Sort.Direction")) {
+				e.change(e.label() + ": set " + String.join(", ", keys));
+				return;
+			}
+			scope = e.scope();
+			recs.clear();
+			for (Rec k : scope.body.kids) if (k.tag == 136) for (Rec g : k.kids) if (g.tag == 229) recs.add(g);
+		}
 		{
 			byte[] b0 = recs.get(n - 1).body;
 			int dir0 = b0[Bytes.strSize(b0, 0) + 4] & 0xff;
@@ -97,7 +193,7 @@ public final class SortHandlers {
 			}
 		}
 		for (String k : keys) {
-			if (!k.equals("Sort.Direction"))
+			if (!k.equals("Sort.Direction") && !k.equals("ConditionField"))
 				throw new EditError(e.label() + ": set " + k + " on a group is not possible in RptKit (use the Crystal Reports designer)");
 		}
 		int d = code(Val.enumeration(new Path("Sort.Direction"), values.get("Sort.Direction"), DIRECTIONS));
@@ -113,5 +209,84 @@ public final class SortHandlers {
 		b[b.length - 1] = (byte) d;
 		r.setBody(b);
 		e.change(e.label() + ": set " + String.join(", ", keys));
+	}
+
+	static final String REGROUP = "save: the report's saved data was not kept: a group's field changed, and its saved records are not grouped "
+			+ "again by RptKit. The report shows data again once it is refreshed in the designer or on the server";
+
+	/** A group's field, as the SDK changes it: a record sort on the new field goes, and the group's options stay. */
+	static void regroup(Edit e, int n, Object value) throws EditError {
+		if (!(value instanceof String) || ((String) value).trim().isEmpty())
+			throw new EditError(e.label() + ": ConditionField: the field to group on, in formula form ({Table.Field}, {@Formula})");
+		String form = ((String) value).trim();
+		Report scope = e.scope();
+		GroupRecord gr = groupRecord(e, scope, n);
+		if (gr.direction == 3)
+			throw new EditError(e.label() + ": the group is in specified order, and its named groups belong to its field; change its field in the Crystal Reports designer");
+		if (gr.hierarchical != 0)
+			throw new EditError(e.label() + ": the group is hierarchical, and its parent field belongs to its field; change its field in the Crystal Reports designer");
+		NewObjects.FieldRef f;
+		try {
+			f = NewObjects.fieldOrNew(e, scope, form);
+		} catch (EditError x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		if (f == null) throw new EditError(e.label() + ": no field " + form);
+		boolean groupable = (f.kind == 0 || f.kind == 1 || f.kind == 10) && (f.valueType < 12 || f.valueType == 15);
+		if (groupable && f.kind == 1) groupable = rptkit.core.FormulaReport.symbols(scope).recurs(f.ref.substring(1));
+		if (!groupable) throw new EditError(e.label() + ": Cannot group on the given group condition field.");
+		if (f.ref.equals(gr.field)) return;
+		NewObjects.FieldRef old = NewObjects.field(e, scope, "{" + gr.field + "}");
+		if (old != null && isDate(old.valueType) != isDate(f.valueType))
+			throw new EditError(e.label() + ": a date, time or date-time field groups by a date condition, which RptKit does not set; change the group between such a field and another in the Crystal Reports designer");
+		Map<String, String> before = compiles(e);
+		if (f.newDbField != null) {
+			NewObjects.addDbField(e, scope, f, false);
+			NewDbFields.added(e, f.ref);
+			NewObjects.reload(e);
+			scope = e.scope();
+			f = NewObjects.field(e, scope, form);
+			gr = groupRecord(e, scope, n);
+		}
+		Records rs = FormulaHandlers.contents(e, scope);
+		for (Report.Sort s : scope.sorts) if (s.field.equalsIgnoreCase(f.ref)) rs.removeGroup(s.rec.src);
+		count(rs);
+		gr.field = f.ref;
+		gr.kind = f.kind;
+		gr.index = f.index;
+		group229(scope, n).src.setBody(gr.encode());
+		if (e.doc.hasSavedData()) e.doc.dropSavedDataAs(REGROUP);
+		FormulaHandlers.reload(e);
+		Map<String, String> after = compiles(e);
+		for (Map.Entry<String, String> x : after.entrySet())
+			if (!x.getValue().isEmpty() && "".equals(before.get(x.getKey())))
+				e.warn(e.label() + ": " + x.getKey() + " no longer compiles: " + x.getValue());
+	}
+
+	static GroupRecord groupRecord(Edit e, Report scope, int n) throws EditError {
+		try {
+			return GroupRecord.parse(group229(scope, n).src.body());
+		} catch (RuntimeException x) {
+			throw new EditError(e.label() + ": set ConditionField is not possible on group in RptKit (use the Crystal Reports designer; its group record does not read)");
+		}
+	}
+
+	static Rec group229(Report scope, int n) {
+		int i = 0;
+		for (Rec k : scope.body.kids) if (k.tag == 136) for (Rec g : k.kids) if (g.tag == 229 && ++i == n) return g;
+		return null;
+	}
+
+	static boolean isDate(int valueType) { return valueType == 9 || valueType == 10 || valueType == 15; }
+
+	/** The scope's formulas by kind and name: "" when one compiles, else its first error. */
+	static Map<String, String> compiles(Edit e) {
+		Map<String, String> out = new java.util.LinkedHashMap<>();
+		String label = e.scopePrefix.isEmpty() ? "(main report)" : "subreport:" + e.scope().name;
+		for (rptkit.core.FormulaReport.Checked c : rptkit.core.FormulaReport.check(e.doc.model)) {
+			if (!c.scope.equals(label)) continue;
+			out.put(c.kind + " " + c.name, c.result.noErrors() ? "" : c.result.errors().get(0).message);
+		}
+		return out;
 	}
 }

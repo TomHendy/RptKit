@@ -153,11 +153,11 @@ public final class ReportSettings {
 	public static final String[] DUPLEX = {"Default", "Simplex", "Vertical", "Horizontal"};
 	public static final String[] ORIENTATIONS = {"Default", "Portrait", "Landscape"};
 
-	/** The printer settings record 7 (under 5 or 3 in the report body), or null. */
+	/** The printer settings record 7 (under 5, 3 or 1 in the report body), or null. */
 	public static Rec printer(Rec body) {
 		if (body == null) return null;
 		for (Rec k : body.kids) {
-			if (k.tag != 3 && k.tag != 5) continue;
+			if (k.tag != 3 && k.tag != 5 && k.tag != 1) continue;
 			for (Rec s : k.kids) if (s.tag == 7) return s;
 		}
 		return null;

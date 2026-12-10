@@ -54,7 +54,11 @@ final class Serve {
 	int run() throws IOException {
 		BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
 		String line;
+		boolean first = true;
 		while ((line = in.readLine()) != null) {
+			// Windows PowerShell can start what it pipes to a native command with a byte order mark, sometimes two.
+			while (first && line.startsWith("\uFEFF")) line = line.substring(1);
+			first = false;
 			if (line.trim().isEmpty()) continue;
 			String answer;
 			try {

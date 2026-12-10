@@ -848,17 +848,28 @@ final class Checker {
         }
     }
 
+    // measured: a value is compared with a range on either side, and tested (= or <>) against an array on either side;
+    // an array in an ordering, or compared with another array or range, must be subscripted
     private void compare(String op, Type l, Type r, Node ln, Node rn) {
-        Type le = l.shape == Type.ARRAY ? l.element() : l;
-        if (l.shape == Type.RANGE) le = l.element();
         boolean order = !(op.equals("=") || op.equals("<>"));
-        if (order && le.is(Type.Base.BOOLEAN))
-            error("type", "A number, currency, date, time, date-time, or string is required here.", ln);
-        if (le.unknown() || r.unknown()) {
-            if (!r.unknown() && !r.scalar()) error("type", "A single value is required here.", rn);
+        if (l.shape == Type.ARRAY && (order || r.shape == Type.ARRAY)) {
+            error("type", "This array must be subscripted.  For example: Array [i].", ln);
             return;
         }
-        if (!r.scalar() || !Type.sameFamily(le.base, r.base)) error("type", required(le), rn);
+        if (r.shape == Type.ARRAY && order) {
+            error("type", "This array must be subscripted.  For example: Array [i].", rn);
+            return;
+        }
+        if (!l.scalar() && !r.scalar()) {
+            error("type", "A number, currency amount, date, time, date-time, or string is required here.", rn);
+            return;
+        }
+        Type le = l.scalar() ? l : l.element();
+        Type re = r.scalar() ? r : r.element();
+        if (order && le.is(Type.Base.BOOLEAN))
+            error("type", "A number, currency, date, time, date-time, or string is required here.", ln);
+        if (le.unknown() || re.unknown()) return;
+        if (!Type.sameFamily(le.base, re.base)) error("type", required(le), rn);
     }
 
     private void in(Type l, Type r, Node ln, Node rn) {

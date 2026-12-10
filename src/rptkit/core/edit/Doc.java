@@ -25,6 +25,8 @@ public final class Doc {
 	public final List<String> saveWarnings = new ArrayList<>();
 	/** The report as it was opened, for the rules on parameters without values (see {@link MissingValues}). */
 	MissingValues.AtOpen atOpen = new MissingValues.AtOpen();
+	/** The model as the report was opened. */
+	Report opened;
 
 	/** Work a feature does when the report is saved, after all the edits (as the runtime's save does). */
 	public interface SaveHook {
@@ -42,6 +44,7 @@ public final class Doc {
 		src.verify();
 		fileName = file.getFileName().toString();
 		reload();
+		opened = model;
 		atOpen = MissingValues.open(this);
 	}
 
@@ -51,6 +54,7 @@ public final class Doc {
 		src.verify();
 		this.fileName = fileName;
 		reload();
+		opened = model;
 		atOpen = MissingValues.open(this);
 	}
 

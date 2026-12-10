@@ -196,6 +196,22 @@ public final class ChartInspect {
 		return cd;
 	}
 
+	public static List<String> conditionNames(Report r, Charts.Chart c) {
+		List<String> out = new ArrayList<>();
+		Rec k284 = c.rec.find(284);
+		Rec k294 = c.rec.find(294);
+		boolean group = k284 != null && k284.body.length > k284.own + 2 && k284.body[k284.own + 2] == 1;
+		if (!group && k294 != null) {
+			for (Rec k : k294.kids) if (k.tag == 229) out.add(k.cur().s());
+		} else if (group) {
+			Rec k287 = c.rec.find(287);
+			int gi = k287 == null ? 0 : k287.cur().u16();
+			Report.Group g = gi >= 0 && gi < r.groups.size() ? r.groups.get(gi) : (r.groups.isEmpty() ? null : r.groups.get(0));
+			if (g != null) out.add(g.field);
+		}
+		return out;
+	}
+
 	static int u16(byte[] b, int o) { return o >= 0 && o + 2 <= b.length ? (b[o] & 0xff) << 8 | (b[o + 1] & 0xff) : 0; }
 
 	static Report.DbField dbField(Report r, String f) {
