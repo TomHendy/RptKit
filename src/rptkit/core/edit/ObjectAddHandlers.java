@@ -173,6 +173,11 @@ public final class ObjectAddHandlers {
 		case "flash":
 			g = FlashParts.group(e);
 			break;
+		case "subreport":
+			NewObjects.checkName(e);
+			SubreportImport.add(e, s, values);
+			e.change(e.label() + ": added");
+			return;
 		case "crosstab":
 			if (s.kind.equals("Detail") || s.kind.equals("PageHeader") || s.kind.equals("PageFooter"))
 				throw new EditError(e.label() + ": The CrossTab object may only be inserted in Group Sections or Report Headers and Footers");

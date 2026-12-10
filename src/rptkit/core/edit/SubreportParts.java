@@ -227,20 +227,10 @@ final class SubreportParts {
 	 */
 	static void copy(Edit e, Report.Obj o, Report.Section s, java.util.Map<String, Object> values) throws EditError {
 		Doc doc = e.doc;
-		Object sn = e.json.get("subreport");
-		String name = sn == null ? e.name : String.valueOf(sn);
-		if (name.isEmpty() || name.indexOf('/') >= 0)
-			throw new EditError(e.label() + ": a subreport's name cannot be empty or contain \"/\": \"" + name + "\"");
-		for (Report x : doc.model.subreports)
-			if (x.name.equalsIgnoreCase(name)) throw new EditError(e.label() + ": there is already a subreport " + x.name);
+		String name = newName(e);
 		rptkit.core.Report codec = doc.src.codec;
 		String from = "Subdocument " + o.subdocument;
-		int n = 0;
-		for (rptkit.core.Cfb.Entry x : codec.cfb.entries)
-			if (x.type == rptkit.core.Cfb.STORAGE && x.name.startsWith("Subdocument ")) {
-				try { n = Math.max(n, Integer.parseInt(x.name.substring(12).trim())); } catch (NumberFormatException ignore) {}
-			}
-		n++;
+		int n = next(codec);
 		String st = "Subdocument " + n;
 		try {
 			// the object
@@ -274,7 +264,7 @@ final class SubreportParts {
 				for (rptkit.core.Report.Part p : src) {
 					if (!p.base().equals(want)) continue;
 					rptkit.core.Report.Part q = codec.addPart(codec.cfb.addStream(st, p.entry.name, p.raw.clone()));
-					if (want.equals("Contents")) { contents = q; subContents(q, name, guids); }
+					if (want.equals("Contents")) { contents = q; subContents(q, name, guids, true); }
 					if (want.equals("PromptManager")) newGuids(q, guids);
 				}
 			}
@@ -308,33 +298,61 @@ final class SubreportParts {
 			throw new EditError(e.label() + ": " + x.getMessage());
 		}
 		GuidelineHandlers.copied(doc, "Subdocument " + o.subdocument, st);
-		{
-			@SuppressWarnings("unchecked")
-			java.util.Set<Integer> copies = (java.util.Set<Integer>) doc.state.computeIfAbsent(COPIES, k -> new java.util.LinkedHashSet<Integer>());
-			copies.add(n);
-			doc.saveHooks.put(COPIES, SubreportParts::saveCopies);
-		}
+		made(doc, COPIES, n);
 	}
 
-	static final String COPIES = "subreports.copied";
+	/** Notes a subreport this edit list made (key COPIES or IMPORTS), for the save's saved data rule. */
+	static void made(Doc doc, String key, int n) {
+		@SuppressWarnings("unchecked")
+		java.util.Set<Integer> ns = (java.util.Set<Integer>) doc.state.computeIfAbsent(key, k -> new java.util.LinkedHashSet<Integer>());
+		ns.add(n);
+		doc.saveHooks.put(COPIES, SubreportParts::saveCopies);
+	}
+
+	/** The new subreport's name: "subreport", or the object's name. */
+	static String newName(Edit e) throws EditError {
+		Object sn = e.json.get("subreport");
+		String name = sn == null ? e.name : String.valueOf(sn);
+		if (name.isEmpty() || name.indexOf('/') >= 0)
+			throw new EditError(e.label() + ": a subreport's name cannot be empty or contain \"/\": \"" + name + "\"");
+		for (Report x : e.doc.model.subreports)
+			if (x.name.equalsIgnoreCase(name)) throw new EditError(e.label() + ": there is already a subreport " + x.name);
+		return name;
+	}
+
+	/** One more than the highest subdocument number in the file. */
+	static int next(rptkit.core.Report codec) {
+		int n = 0;
+		for (rptkit.core.Cfb.Entry x : codec.cfb.entries)
+			if (x.type == rptkit.core.Cfb.STORAGE && x.name.startsWith("Subdocument ")) {
+				try { n = Math.max(n, Integer.parseInt(x.name.substring(12).trim())); } catch (NumberFormatException ignore) {}
+			}
+		return n + 1;
+	}
+
+	static final String COPIES = "subreports.copied", IMPORTS = "subreports.imported";
 
 	/**
 	 * The runtime cannot keep the saved data when a copy of a subreport is in a section that is not suppressed at the save,
 	 * unless the copy shows on demand (setC1: 46 of the 47 copies in reports with saved data, whether or not the original
 	 * had saved records of its own; layout verification cases 0066 and 0069: copy then EnableOnDemand, or copy then
-	 * remove, keep the data). One copy into a suppressed section (rp1.rpt) dropped it too.
+	 * remove, keep the data). One copy into a suppressed section (rp1.rpt) dropped it too. An imported subreport has no
+	 * saved data either, and is taken the same way.
 	 */
 	static void saveCopies(Doc doc, List<String> changes, List<String> warnings, List<String> errors) {
-		@SuppressWarnings("unchecked")
-		java.util.Set<Integer> copies = (java.util.Set<Integer>) doc.state.get(COPIES);
-		if (copies == null) return;
-		for (Report.Section s : doc.model.sections())
-			for (Report.Obj x : s.objects)
-				if (x.tag == 163 && copies.contains(x.subdocument) && !x.onDemand && !s.format.suppress) {
-					doc.dropSavedDataAs("save: the report's saved data cannot be kept with these edits (a copied subreport's data is read again from its database), so it is saved "
-							+ "without its data: it shows data again once it is refreshed against its database");
-					return;
-				}
+		for (String key : new String[] {COPIES, IMPORTS}) {
+			@SuppressWarnings("unchecked")
+			java.util.Set<Integer> ns = (java.util.Set<Integer>) doc.state.get(key);
+			if (ns == null) continue;
+			for (Report.Section s : doc.model.sections())
+				for (Report.Obj x : s.objects)
+					if (x.tag == 163 && ns.contains(x.subdocument) && !x.onDemand && !s.format.suppress) {
+						doc.dropSavedDataAs("save: the report's saved data cannot be kept with these edits ("
+								+ (key.equals(COPIES) ? "a copied subreport's data is read again" : "a new subreport's data is read") + " from its database), so it is saved "
+								+ "without its data: it shows data again once it is refreshed against its database");
+						return;
+					}
+		}
 	}
 
 	/**
@@ -368,8 +386,11 @@ final class SubreportParts {
 		}
 	}
 
-	/** The new subreport's Contents: its name, no saved data, the runtime's selection names, new command GUIDs. */
-	static void subContents(rptkit.core.Report.Part q, String name, java.util.Map<String, String> guids) throws IOException {
+	/**
+	 * The new subreport's Contents: its name and no saved data; in a copy also the runtime's selection names and new
+	 * command GUIDs (an import keeps the file's, also when the file is imported twice: probes i1, i2, i7).
+	 */
+	static void subContents(rptkit.core.Report.Part q, String name, java.util.Map<String, String> guids, boolean copy) throws IOException {
 		if (q.segments.isEmpty() || q.segments.get(0).records == null) throw new IOException("the subreport's Contents does not decode");
 		Tslv.Stream stream = q.segments.get(0).records;
 		Records rs = new Records(stream, "Contents");
@@ -380,7 +401,7 @@ final class SubreportParts {
 				// the original; with the rest of the copy as it is here the runtime does not open a report that has them
 				// zero, so they are kept)
 				r.setBody(Bytes.setStr(r.body(), 7, name));
-			} else if (t == 119) {
+			} else if (t == 119 && copy) {
 				Layered l = new Layered(r);
 				int lv = l.level(113);
 				if (lv < 0) continue;
@@ -390,7 +411,7 @@ final class SubreportParts {
 					l.setOwn(lv, Bytes.setStr(b, 0, nm.replace('_', ' ')));
 					l.commit();
 				}
-			} else if (t == 122) {
+			} else if (t == 122 && copy) {
 				byte[] b = r.body();
 				String text = new String(b, java.nio.charset.StandardCharsets.ISO_8859_1);
 				int at = 0;

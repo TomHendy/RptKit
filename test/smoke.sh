@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Smoke test: makes a blank report, edits it, adds a table and groups (one by month, then by quarter) and removes one,
 # adds parameters and removes one, adds a bar chart, makes it a horizontal line chart and moves it to a group header,
-# adds a command and changes its SQL, adds a stored procedure and moves it to another with a new parameter, reads the
-# edits back, checks a formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports
-# could not open, fails, writes nothing and says why.
+# adds a command and changes its SQL, adds a stored procedure and moves it to another with a new parameter, imports the
+# charted report as a subreport and changes its chart's type, adds an empty subreport, reads the edits back, checks a
+# formula, runs a session, and checks that an edit RptKit cannot make, or a report Crystal Reports could not open, fails,
+# writes nothing and says why.
 #   test/smoke.sh                     the source checkout's ./rptkit
 #   test/smoke.sh <unpacked release>  a release's rptkit
 # Works in a temporary folder and prints PASS or what failed.
@@ -57,6 +58,16 @@ grep -q '"SectionName": "CountryHeaderSection1"' "$tmp/chart.txt" || fail "the c
 "$rptkit" edit "$tmp/grouped.rpt" "$here/procedures.json" "$tmp/procedure.rpt" > "$tmp/procedures.txt" 2>&1 || { cat "$tmp/procedures.txt" >&2; fail "edit: procedures"; }
 "$rptkit" inspect "$tmp/procedure.rpt" table:Sales 2 | grep -q '"(ParameterField @Since)"' || fail "the procedure's new parameter was not read back"
 "$rptkit" inspect "$tmp/procedure.rpt" parameter:@Since 1 | grep -q '"ParameterType": "StoredProcedureParameter"' || fail "the procedure's report parameter was not read back"
+
+# The charted report imported as a subreport, its chart made an area chart, and an empty subreport.
+printf '%s\n' "[{\"add\": \"object:Charted\", \"kind\": \"subreport\", \"file\": \"$tmp/charted.rpt\", \"section\": \"ReportFooterSection1\"}," \
+	'{"set": "subreport:Charted/object:Sales", "values": {"ChartStyle.Type": "Area"}},' \
+	'{"add": "object:Notes", "kind": "subreport", "section": "ReportHeaderSection1"}]' > "$tmp/subreports.json"
+"$rptkit" edit "$tmp/grouped.rpt" "$tmp/subreports.json" "$tmp/imported.rpt" > "$tmp/subreports.txt" 2>&1 || { cat "$tmp/subreports.txt" >&2; fail "edit: subreports"; }
+"$rptkit" inspect "$tmp/imported.rpt" > "$tmp/outline.txt" || fail "inspect the new subreports"
+grep -q '"Scope": "subreport:Charted"' "$tmp/outline.txt" && grep -q '"Scope": "subreport:Notes"' "$tmp/outline.txt" || fail "the new subreports were not read back"
+"$rptkit" inspect "$tmp/imported.rpt" subreport:Charted/object:Sales 2 | grep -q '"Type": "Area"' || fail "the imported subreport's chart's new type was not read back"
+! "$rptkit" inspect "$tmp/imported.rpt" subreport:Charted 1 | grep -q '"PageHeader' || fail "the imported subreport still has a page header"
 
 # An edit RptKit cannot make: exit 1, nothing written, and the error says to use the designer.
 echo '[{"set": "parameter:Region", "values": {"IsShownOnPanel": true}}]' > "$tmp/parameter.json"

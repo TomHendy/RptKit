@@ -60,7 +60,7 @@ On Linux, `rptkit` compiles itself on its first run and again whenever a source 
 
 ## What it can change
 
-- **Objects:** text (with fields inside it), fields, field headings, lines, boxes, pictures, BLOB fields and Flash objects: their position, size, fonts, colors, borders, formats and suppression. They can be added, copied, moved to another section (charts too), renamed and removed; subreport objects can be copied and removed.
+- **Objects:** text (with fields inside it), fields, field headings, lines, boxes, pictures, BLOB fields and Flash objects: their position, size, fonts, colors, borders, formats and suppression. They can be added, copied, moved to another section (charts too), renamed and removed; subreports can be imported from a report file or made empty, and subreport objects copied and removed.
 - **Sections and areas:** height, name, order and their Section Expert settings. Sections can be added and removed.
 - **Formulas and selection:** formulas, custom functions, and the record, group and saved data selection formulas. Formulas, parameters and running totals can be renamed, and what uses them follows.
 - **Formatting formulas:** the designer's x+2 buttons, on objects, sections and areas.
@@ -74,7 +74,7 @@ Made in the designer, not by RptKit (API.md lists them all under "Limits"):
 - dynamic and cascading pick lists;
 - new cross-tabs, and their rows, columns and summaries;
 - a chart's fonts, legend, axes and other properties, Group-layout charts (other than a type of the same family), and picture fills;
-- new subreports, EMF pictures, OLE objects other than pictures, maps and OLAP grids;
+- EMF pictures, OLE objects other than pictures, maps and OLAP grids;
 - new command parameters, and anything read from the database;
 - the designer's guidelines (an object an edit moves off one is detached from it).
 
