@@ -38,6 +38,7 @@ final class SdkSave {
 
 	static void run(Doc doc) throws java.io.IOException {
 		long now = System.currentTimeMillis();
+		discardData(doc);
 		doc.reload();
 		if (!doc.hasSavedRecords() && orphans(doc)) doc.reload();
 		formulaDeps(doc);
@@ -52,11 +53,12 @@ final class SdkSave {
 		reportInfo(doc, anyChart);
 		sessions(doc, scopes);
 		prompts(doc);
+		exportOptions(doc);
 		java.time.LocalDateTime clock = java.time.LocalDateTime.now();
 		for (Report r : scopes) {
 			numberDefaults(r);
-			groupNameLengths(doc, r);
 			formulaLengths(doc, r, clock);
+			groupNameLengths(doc, r);
 		}
 		for (rptkit.core.Report.Part p : doc.src.codec.parts) {
 			if (!"salted".equals(p.kind)) continue;
@@ -66,12 +68,55 @@ final class SdkSave {
 				if (p.base().equals("Contents")) {
 					stamps(s.records.records, p.storage().isEmpty(), keepsData(doc, p.storage()), now);
 					versions(s.records.records, now);
-					normalize(s.records.records);
+					normalize(s.records.records, p.storage().isEmpty() ? page(doc.model) : null);
 				}
 				s.edited = true;
 			}
 		}
 		summary(doc, now);
+	}
+
+	// ---- saved data turned off ------------------------------------------------------------------------------
+
+	static final java.util.Set<String> DATA_STREAMS = new java.util.HashSet<>(Arrays.asList("TotallerStream", "SavedRecordsStream",
+			"MemoValuesStream", "ViewInformationStream", "FormulaRecordsStream", "ConstantRecordsStream", "DataSourceManager",
+			"ReportParametersStream", "AnalysisGridsStream"));
+
+	/**
+	 * EnableSaveDataWithReport turned off: every scope's saved data streams go with their Contents records (67, 97 and
+	 * their ends), and the scope's counter passes the numbers those streams had.
+	 */
+	static void discardData(Doc doc) {
+		if (!doc.discardData) return;
+		rptkit.core.Report codec = doc.src.codec;
+		java.util.Map<String, Integer> last = new java.util.HashMap<>();
+		for (java.util.Iterator<rptkit.core.Report.Part> it = codec.parts.iterator(); it.hasNext();) {
+			rptkit.core.Report.Part p = it.next();
+			if (!DATA_STREAMS.contains(p.base())) continue;
+			String n = p.entry.name;
+			int id = 0;
+			if (n.matches(".* [0-9]+l?")) id = Integer.parseInt(n.substring(n.lastIndexOf(' ') + 1).replace("l", ""));
+			last.merge(p.storage(), id, Math::max);
+			codec.cfb.remove(p.path());
+			it.remove();
+		}
+		for (rptkit.core.Report.Part p : codec.parts) {
+			if (!p.base().equals("Contents") || !last.containsKey(p.storage()) || p.segments.isEmpty() || p.segments.get(0).records == null) continue;
+			rptkit.core.Report.Segment s = p.segments.get(0);
+			List<Tslv.Record> recs = s.records.records;
+			recs.removeIf(r -> r.schema == 0x701 && (r.tag() == 67 || r.tag() == 68 || r.tag() == 97 || r.tag() == 98));
+			Tslv.Record head = recs.isEmpty() ? null : recs.get(0);
+			if (head != null && head.tag() == 100 && last.get(p.storage()) > 0) {
+				byte[] b = head.body();
+				int at = counterAt(b);
+				if (at >= 0) {
+					Bytes.put32(b, at, Math.max(Bytes.s32(b, at), last.get(p.storage()) + 1));
+					head.setBody(b);
+				}
+			}
+			s.edited = true;
+		}
+		doc.markEdited();
 	}
 
 	// ---- condition formulas without a slot -------------------------------------------------------------------
@@ -120,8 +165,8 @@ final class SdkSave {
 	// ---- records the SDK writes in its own form ---------------------------------------------------------------
 
 	/**
-	 * A group name field (121) on a string database field has the field's length, at least 16 characters (32 bytes); a
-	 * chart's group is numbered after the report's.
+	 * A group name field (121) on a string database field or formula has the field's length, at least 16 characters (32
+	 * bytes); a chart's group is numbered after the report's.
 	 */
 	static void groupNameLengths(Doc doc, Report r) throws java.io.IOException {
 		if (r.fieldBlock == null) return;
@@ -136,8 +181,13 @@ final class SdkSave {
 		for (Rec k : r.fieldBlock.kids) {
 			if (k.tag != 121 || k.src == null || k.body.length < k.own + 3) continue;
 			String ref = fields.get(Bytes.u16(k.body, k.own + 1) + 1);
-			if (ref == null || ref.isEmpty() || "@?#{".indexOf(ref.charAt(0)) >= 0) continue;
-			int[] field = stringField(r, qe, ref);
+			if (ref == null || ref.isEmpty() || "?#{".indexOf(ref.charAt(0)) >= 0) continue;
+			int[] field;
+			if (ref.charAt(0) == '@') {
+				Report.Formula f = r.formula(ref.substring(1));
+				Layered y = f == null || f.rec == null || f.rec.src == null ? null : new Layered(f.rec.src);
+				field = y == null || y.level(113) < 0 ? null : def(y.own(y.level(113)), 0);
+			} else field = stringField(r, qe, ref);
 			if (field == null || field[1] != 11) continue;
 			int chars = field[2] < 16 ? 16 : field[2], bytes = field[2] < 16 ? 32 : field[4];
 			Layered l = new Layered(k.src);
@@ -441,7 +491,7 @@ final class SdkSave {
 		}
 	}
 
-	static void normalize(List<Tslv.Record> recs) {
+	static void normalize(List<Tslv.Record> recs, int[] page) {
 		for (int i = 0; i < recs.size(); i++) {
 			Tslv.Record r = recs.get(i);
 			if (r.length() > 0) {
@@ -451,6 +501,7 @@ final class SdkSave {
 					f.setOwn(at, Arrays.copyOf(f.own(at), 45));
 					f.commit();
 				}
+				upgrade(r);
 			}
 			byte[] b = r.body();
 			if (r.tag() == 119) groupDeps(r);
@@ -470,7 +521,7 @@ final class SdkSave {
 			switch (r.tag()) {
 			case 7: n = printer(b, i > 0 && recs.get(i - 1).tag() == 1); break;
 			case 229: n = groupName(b); break;
-			case 351: n = linkValues(b); break;
+			case 351: n = linkValues(b, page != null); break;
 			case 352:
 				n = b.length < 45 ? Arrays.copyOf(b, 45) : b.clone();
 				if (n.length > 8) n[6] = n[8] = 0;
@@ -482,37 +533,125 @@ final class SdkSave {
 			}
 			if (!Arrays.equals(n, b)) r.setBody(n);
 		}
+		savedDataSelection(recs, page);
+	}
+
+	static final String SAVED_DATA_SELECTION = "Saved Data Selection";
+
+	/**
+	 * Crystal Reports XI had no saved data selection: after the options (352) the SDK writes it (119, a boolean formula
+	 * of no text), the page (398: the main report's width and height, a subreport's -1, four empty formula slots, u16 0)
+	 * and an empty list of three (393, 395, 396, 394), in place of the older 368.
+	 */
+	static void savedDataSelection(List<Tslv.Record> recs, int[] page) {
+		int at = -1;
+		for (int i = 0; i < recs.size(); i++) {
+			if (recs.get(i).tag() == 398) return;
+			if (recs.get(i).tag() == 352 && at < 0) at = i + 1;
+		}
+		if (at < 0) return;
+		if (at + 1 < recs.size() && recs.get(at).tag() == 368 && recs.get(at + 1).tag() == 369) {
+			recs.remove(at);
+			recs.remove(at);
+		}
+		Tslv.Record def = designer(113, Bytes.cat(Bytes.str(SAVED_DATA_SELECTION), NewObjects.hex("080002000000010000000002")), true);
+		Tslv.Record text = designer(118, Bytes.cat(def.toBytes(), NewObjects.hex("000000000001001700000000000000000000000000000000000000")), true);
+		byte[] size = new byte[8];
+		Bytes.put32(size, 0, page == null ? -1 : page[0]);
+		Bytes.put32(size, 4, page == null ? -1 : page[1]);
+		List<Tslv.Record> block = new ArrayList<>();
+		block.add(designer(119, Bytes.cat(text.toBytes(), new byte[4]), true));
+		block.add(designer(398, Bytes.cat(size, EMPTY_SLOT, EMPTY_SLOT, EMPTY_SLOT, EMPTY_SLOT, new byte[2]), true));
+		block.add(designer(399, new byte[0], false));
+		block.add(designer(393, new byte[0], true));
+		for (int k = 0; k < 3; k++) {
+			block.add(designer(395, new byte[4], true));
+			block.add(designer(396, new byte[0], false));
+		}
+		block.add(designer(394, new byte[0], false));
+		recs.addAll(at, block);
+	}
+
+	/** The main report's page, width then height in twips (Letter when not known). */
+	static int[] page(Report main) {
+		return main.page.width > 0 && main.page.height > 0 ? new int[] {main.page.width, main.page.height} : new int[] {12240, 15840};
+	}
+
+	/** A record in the designer's framing (masked, schema 0x700), with a four-byte length or none. */
+	static Tslv.Record designer(int tag, byte[] body, boolean length) {
+		Tslv.Record r = new Tslv.Record();
+		r.flag = (length ? 0xc0 : 0) | 0x38 | (tag >> 8 & 3);
+		r.b1 = tag & 0xff;
+		r.schema = 0x700;
+		r.stored = new byte[0];
+		r.setBody(body);
+		return r;
 	}
 
 	static final byte[] LINK_VALUE = {(byte) 0xf8, 0x31, 0x07, 0x02};
-	static final byte[] META = "<CRMetaObjects".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
 
-	/** 351: a subreport link's values (nested 49s) lose their current value's XML. */
-	static byte[] linkValues(byte[] b) {
-		int p = indexOf(b, LINK_VALUE, 0);
-		if (p < 0) return b;
-		java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-		o.write(b, 0, p);
-		boolean changed = false;
-		while (p + 8 <= b.length && b[p] == LINK_VALUE[0] && b[p + 1] == LINK_VALUE[1]) {
-			int n = Bytes.s32(b, p + 4), q = p + 8;
-			if (n < 0 || q + n > b.length) return b;
-			byte[] v = Arrays.copyOfRange(b, q, q + n);
-			for (int k = 0; k < v.length; k++) v[k] ^= 0x31;
-			int x = indexOf(v, META, 0);
-			if (x >= 5 && v[x - 5] == 1 && x + Bytes.s32(v, x - 4) + 2 == v.length) {
-				v = Bytes.cat(Arrays.copyOf(v, x - 5), new byte[1], Arrays.copyOfRange(v, v.length - 2, v.length));
-				changed = true;
-			}
-			for (int k = 0; k < v.length; k++) v[k] ^= 0x31;
-			o.write(b, p, 4);
-			o.write(int32(v.length), 0, 4);
-			o.write(v, 0, v.length);
-			p = q + n;
+	/**
+	 * 351: after the session ids, 36 bytes, a str (the property bag), u16 n tables, each a str name, u16 k and k
+	 * values (nested 49s, masked with 0x31), then s32 0. A value loses its current value's XML and ends with the u16
+	 * Crystal Reports XI did not write; the main report keeps no tables.
+	 */
+	static byte[] linkValues(byte[] b, boolean main) {
+		int p = 0;
+		for (int k = 0; k < 2; k++) {
+			if (p + 2 > b.length) return b;
+			p += 2 + 4 * Bytes.u16(b, p);
 		}
-		if (!changed || p + 4 != b.length) return b;
-		o.write(b, p, 4);
+		p += 36;
+		if (p + 4 > b.length) return b;
+		p += Bytes.strSize(b, p);
+		if (b.length < p + 6) return b;
+		int n = Bytes.u16(b, p);
+		if (n == 0) return b;
+		if (main) return Bytes.cat(Arrays.copyOf(b, p), new byte[2], Arrays.copyOfRange(b, b.length - 4, b.length));
+		java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+		o.write(b, 0, p + 2);
+		p += 2;
+		for (int t = 0; t < n; t++) {
+			if (p + 4 > b.length) return b;
+			int q = p + Bytes.strSize(b, p);
+			if (q + 2 > b.length) return b;
+			int k = Bytes.u16(b, q);
+			o.write(b, p, q + 2 - p);
+			p = q + 2;
+			for (int i = 0; i < k; i++) {
+				if (p + 8 > b.length || b[p] != LINK_VALUE[0] || b[p + 1] != LINK_VALUE[1]) return b;
+				int len = Bytes.s32(b, p + 4);
+				if (len < 0 || p + 8 + len > b.length) return b;
+				byte[] v = Arrays.copyOfRange(b, p + 8, p + 8 + len);
+				for (int x = 0; x < v.length; x++) v[x] ^= 0x31;
+				v = linkValue(v);
+				if (v == null) return b;
+				for (int x = 0; x < v.length; x++) v[x] ^= 0x31;
+				o.write(b, p, 4);
+				o.write(int32(v.length), 0, 4);
+				o.write(v, 0, v.length);
+				p += 8 + len;
+			}
+		}
+		o.write(b, p, b.length - p);
 		return o.toByteArray();
+	}
+
+	/**
+	 * A link value (49): s32 index, u8 value type, s32, s32 size, the value (a str for a string, else size bytes), 6
+	 * bytes, u16 1 with the current value's XML (str) or 0, u16 0 (not in Crystal Reports XI). Null when it is not so.
+	 */
+	static byte[] linkValue(byte[] v) {
+		if (v.length < 13) return null;
+		int p = 13 + ((v[4] & 0xff) == 11 ? Bytes.strSize(v, 13) : Bytes.s32(v, 9));
+		if (p + 8 > v.length) return null;
+		int flag = Bytes.u16(v, p + 6), end = p + 8;
+		if (flag == 1) {
+			if (end + 4 > v.length) return null;
+			end += Bytes.strSize(v, end);
+		} else if (flag != 0) return null;
+		if (end != v.length && end + 2 != v.length) return null;
+		return Bytes.cat(Arrays.copyOf(v, p + 6), new byte[2], end == v.length ? new byte[2] : Arrays.copyOfRange(v, end, end + 2));
 	}
 
 	static final java.util.regex.Pattern GROUP_NAME = java.util.regex.Pattern.compile("Group #[0-9]+");
@@ -634,10 +773,18 @@ final class SdkSave {
 			"Can Support External Joins", "Push Down on Stored Procedures");
 	static final List<String> ODBC_SHARED_LOGON = Arrays.asList("DSN", "Database", "UseDSNProperties", "Password", "User ID");
 
+	/** The driver properties Crystal Reports XI did not have: name, description, variant type, value, kind. */
+	static final Object[][] ODBC_ADDED = {
+		{"Add link PushDown to filter", "Description for AddLinkPushDownToFilter property", 11, "ffff", 8},
+		{"Use joined table cache", "Description for use joined table cache", 11, "0000", 8},
+		{"Batch lookup size for cache join", "Description for batch lookup size for cache join", 19, "00000000", 5}};
+
 	/**
-	 * An ODBC connection's driver properties go in the driver's order with the driver's join values. A connection the
-	 * main report shares with a subreport takes the SDK's logon order in both; a subreport's own connection loses its
-	 * type name. The properties are numbered on from the first.
+	 * An ODBC connection's driver properties go in the driver's order with the driver's join values, and those
+	 * Crystal Reports XI lacked are added (every later id in the session, and the Contents' references to them, moves
+	 * on). A connection the main report shares with a subreport takes the SDK's logon order in both; a subreport's own
+	 * connection loses its type name. The properties are numbered on from the first. A field of Crystal Reports XI's
+	 * layout (schema 0x904) gets the s32 0 since added.
 	 */
 	static void sessions(Doc doc, List<Report> scopes) throws java.io.IOException {
 		List<rptkit.core.model.QeSession> qs = new ArrayList<>();
@@ -649,7 +796,9 @@ final class SdkSave {
 			for (rptkit.core.model.QeSession.Ds d : q.sources) if (d.ok) (r == doc.model ? main : subs).add(key(d));
 		}
 		for (rptkit.core.model.QeSession q : qs) {
-			boolean changed = false, isMain = q.scope == doc.model;
+			boolean changed = fields(q), isMain = q.scope == doc.model;
+			java.util.Map<rptkit.core.model.QeSession.Ds, List<List<rptkit.core.model.QeSession.Prop>>> lists = new java.util.LinkedHashMap<>();
+			List<int[]> grown = new ArrayList<>();
 			for (rptkit.core.model.QeSession.Ds d : q.sources) {
 				if (!d.ok || !"crdb_odbc.dll".equalsIgnoreCase(d.dll) || d.logon.isEmpty()) continue;
 				boolean shared = (isMain ? subs : main).contains(key(d));
@@ -658,9 +807,18 @@ final class SdkSave {
 					changed = true;
 				}
 				List<rptkit.core.model.QeSession.Prop> logon = new ArrayList<>(d.logon), other = new ArrayList<>(d.other);
+				int last = 0;
+				for (rptkit.core.model.QeSession.Prop x : logon) last = Math.max(last, x.num);
+				for (rptkit.core.model.QeSession.Prop x : other) last = Math.max(last, x.num);
 				if (shared && names(logon).containsAll(ODBC_SHARED_LOGON) && logon.size() == ODBC_SHARED_LOGON.size())
 					logon.sort(java.util.Comparator.comparingInt(x -> ODBC_SHARED_LOGON.indexOf(x.name)));
-				if (ODBC_OTHER.containsAll(names(other))) other.sort(java.util.Comparator.comparingInt(x -> ODBC_OTHER.indexOf(x.name)));
+				if (!other.isEmpty() && ODBC_OTHER.containsAll(names(other))) {
+					for (Object[] a : ODBC_ADDED) {
+						if (names(other).contains((String) a[0])) continue;
+						other.add(other.get(0).like(0, (String) a[0], (String) a[1], (Integer) a[2], NewObjects.hex((String) a[3]), (Integer) a[4], new int[] {0x13, 0}));
+					}
+					other.sort(java.util.Comparator.comparingInt(x -> ODBC_OTHER.indexOf(x.name)));
+				}
 				for (rptkit.core.model.QeSession.Prop x : other) {
 					if ((x.name.equals("Apply Inner Joins First") || x.name.equals("Can Support External Joins")) && x.vt == 11 && Boolean.TRUE.equals(x.value)) {
 						x.set(false);
@@ -668,18 +826,71 @@ final class SdkSave {
 					}
 					if (x.name.equals("Supported Join Types") && x.vt == 19 && x.setUInt(-1)) changed = true;
 				}
+				if (other.size() > d.other.size()) grown.add(new int[] {last, other.size() - d.other.size()});
 				if (logon.equals(d.logon) && other.equals(d.other)) continue;
+				lists.put(d, Arrays.asList(logon, other));
+				changed = true;
+			}
+			if (!grown.isEmpty()) {
+				java.util.function.IntUnaryOperator f = id -> {
+					int n = id;
+					for (int[] g : grown) if (id > g[0]) n += g[1];
+					return n;
+				};
+				q.renumber(f);
+				contentsIds(doc, q.scope, f);
+			}
+			for (java.util.Map.Entry<rptkit.core.model.QeSession.Ds, List<List<rptkit.core.model.QeSession.Prop>>> x : lists.entrySet()) {
+				rptkit.core.model.QeSession.Ds d = x.getKey();
 				int num = d.logon.get(0).num;
 				d.logon.clear();
-				d.logon.addAll(logon);
+				d.logon.addAll(x.getValue().get(0));
 				d.other.clear();
-				d.other.addAll(other);
-				for (rptkit.core.model.QeSession.Prop x : logon) x.num = num++;
-				for (rptkit.core.model.QeSession.Prop x : other) x.num = num++;
-				changed = true;
+				d.other.addAll(x.getValue().get(1));
+				for (rptkit.core.model.QeSession.Prop p : d.logon) p.num = num++;
+				for (rptkit.core.model.QeSession.Prop p : d.other) p.num = num++;
 			}
 			if (changed) q.commit();
 		}
+	}
+
+	/** A field of the old layout (schema 0x904) takes the new: schema 0x905 and s32 0 more. */
+	static boolean fields(rptkit.core.model.QeSession q) {
+		boolean any = false;
+		for (rptkit.core.model.QeSession.Ds d : q.sources)
+			for (rptkit.core.model.QeSession.Table t : d.tables)
+				for (rptkit.core.model.QeTree.Node f : t.node.kids(4)) {
+					if (f.schema != 0x904) continue;
+					f.schema = 0x905;
+					f.setHead(Bytes.cat(f.head(), new byte[4]));
+					any = true;
+				}
+		return any;
+	}
+
+	/** The scope's references to session ids: a database field's (115) and the tables and links listed in 351. */
+	static void contentsIds(Doc doc, Report scope, java.util.function.IntUnaryOperator f) throws java.io.IOException {
+		Records rs = doc.contents(scope);
+		for (Tslv.Record r : rs.list()) {
+			if (r.tag() == 115) {
+				Layered l = new Layered(r);
+				byte[] o = l.own(0).clone();
+				if (o.length < 4) continue;
+				Bytes.put32(o, 0, f.applyAsInt(Bytes.s32(o, 0)));
+				l.setOwn(0, o);
+				l.commit();
+			} else if (r.tag() == 351) {
+				byte[] b = r.body();
+				int p = 0;
+				for (int k = 0; k < 2 && p + 2 <= b.length; k++) {
+					int n = Bytes.u16(b, p);
+					p += 2;
+					for (int i = 0; i < n && p + 4 <= b.length; i++, p += 4) Bytes.put32(b, p, f.applyAsInt(Bytes.s32(b, p)));
+				}
+				r.setBody(b);
+			}
+		}
+		rs.changed();
 	}
 
 	static String key(rptkit.core.model.QeSession.Ds d) {
@@ -745,6 +956,79 @@ final class SdkSave {
 		}
 	}
 
+	/** A record of Crystal Reports XI's layout in the SDK's: the fields added since, at their defaults. */
+	static byte[] upgrade(int tag, byte[] own) {
+		switch (tag) {
+		case 102:
+			if (own.length != 112) return own;
+			own = Bytes.cat(own, NewObjects.hex("00010001000100000000"));
+			own[109] = 0;
+			return own;
+		case 122: return parameterField(own);
+		case 136: return own.length == 12 ? Bytes.cat(own, new byte[4], EMPTY_SLOT) : own;
+		case 189: return own.length == 10 ? Arrays.copyOf(own, 12) : own;
+		case 229: return group(own);
+		case 254:
+			if (own.length != 46) return own;
+			own = Arrays.copyOf(own, 53);
+			Bytes.put16(own, 27, 1);
+			return own;
+		case 255: return slots(own) == 12 ? Bytes.cat(own, EMPTY_SLOT, EMPTY_SLOT) : own;
+		default: return own;
+		}
+	}
+
+	static final java.util.Set<Integer> UPGRADED = new java.util.HashSet<>(Arrays.asList(102, 122, 136, 189, 229, 254, 255));
+
+	/** Upgrades each level of a record. */
+	static void upgrade(Tslv.Record r) {
+		Layered l = new Layered(r);
+		boolean changed = false;
+		for (int i = 0; i < l.levels(); i++) {
+			if (!UPGRADED.contains(l.tag(i))) continue;
+			byte[] o = l.own(i), n = upgrade(l.tag(i), o);
+			if (n == o) continue;
+			l.setOwn(i, n);
+			changed = true;
+		}
+		if (changed) l.commit();
+	}
+
+	/** A formula slot with no formula: s32 1, the empty name, u8 0, u16 0xffff. */
+	static final byte[] EMPTY_SLOT = {0, 0, 0, 1, 0, 0, (byte) 0xff, (byte) 0xff};
+	static final byte[] CROBJ = "crobj://".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+
+	/** 255's formula slots (s32 length, the name, u8, u16), or -1 when they do not fill it. */
+	static int slots(byte[] own) {
+		int p = 0, n = 0;
+		while (p + 4 <= own.length) {
+			int len = Bytes.s32(own, p);
+			if (len < 0) return -1;
+			p += 4 + len + 3;
+			n++;
+		}
+		return p == own.length ? n : -1;
+	}
+
+	/** 122 (a parameter field) ends with two u16 after its id; Crystal Reports XI wrote one. */
+	static byte[] parameterField(byte[] own) {
+		int p = indexOf(own, CROBJ, 0);
+		if (p < 4) return own;
+		int end = p + Bytes.s32(own, p - 4);
+		return end + 2 == own.length ? Arrays.copyOf(own, own.length + 2) : own;
+	}
+
+	/** 229 (a group) ends with ten zero bytes and its order again after the u16 Crystal Reports XI ended it with. */
+	static byte[] group(byte[] own) {
+		int n = own.length;
+		if (n < 16 || own[n - 7] != 1 || own[n - 6] != 0 || own[n - 5] != 0 || own[n - 4] != (byte) 0xff || own[n - 3] != (byte) 0xff) return own;
+		int p = Bytes.strSize(own, 0);
+		if (p + 6 > n) return own;
+		byte[] out = Arrays.copyOf(own, n + 11);
+		out[n + 10] = own[p + 5];
+		return out;
+	}
+
 	static int afterName(byte[] own, int at) {
 		return own.length < at + 4 ? -1 : at + Bytes.strSize(own, at) + 4;
 	}
@@ -786,7 +1070,7 @@ final class SdkSave {
 			return;
 		}
 		if (t + 2 == b.length) b = Bytes.cat(b, Bytes.str(""), new byte[2]);
-		else if (!data && Bytes.u16(b, q + 10) != 0) b = Bytes.setStr(b, t + 2, "");
+		else if (!data && Bytes.u16(b, q + 10) != 0) b = Bytes.setStr(Bytes.setStr(b, t + 2, ""), rest + 50, zone());
 		if (main) {
 			b[rest + 47] = 0;
 			Bytes.put16(b, e - 4, 0);
@@ -812,6 +1096,30 @@ final class SdkSave {
 			if (name > 5) b = Bytes.setStr(b, 7, "");
 		}
 		r.setBody(b);
+	}
+
+	/** The machine's time zone as Windows words it: names, biases in minutes, and the daylight rules (month.week.day/hh:mm). */
+	static String zone() {
+		java.util.TimeZone tz = java.util.TimeZone.getDefault();
+		java.time.zone.ZoneRules rules = tz.toZoneId().getRules();
+		java.time.Instant now = java.time.Instant.now();
+		int bias = -rules.getStandardOffset(now).getTotalSeconds() / 60;
+		String s = tz.getDisplayName(false, java.util.TimeZone.LONG, java.util.Locale.US) + "," + bias + ","
+				+ tz.getDisplayName(true, java.util.TimeZone.LONG, java.util.Locale.US);
+		List<java.time.zone.ZoneOffsetTransitionRule> tr = new ArrayList<>(rules.getTransitionRules());
+		if (tr.size() != 2) return s + ",0";
+		tr.sort((x, y) -> Integer.compare(x.getOffsetBefore().getTotalSeconds() - x.getOffsetAfter().getTotalSeconds(), y.getOffsetBefore().getTotalSeconds() - y.getOffsetAfter().getTotalSeconds()));
+		java.time.zone.ZoneOffsetTransitionRule on = tr.get(0);
+		s += "," + (on.getOffsetBefore().getTotalSeconds() - on.getOffsetAfter().getTotalSeconds()) / 60 + ";";
+		for (int i = 0; i < 2; i++) {
+			java.time.zone.ZoneOffsetTransitionRule r = tr.get(i);
+			int d = r.getDayOfMonthIndicator();
+			java.time.LocalTime at = r.getTimeDefinition().createDateTime(java.time.LocalDateTime.of(java.time.LocalDate.of(2000, 1, 1), r.getLocalTime()),
+					r.getStandardOffset(), r.getOffsetBefore()).toLocalTime();
+			s += (i == 0 ? "" : ",") + r.getMonth().getValue() + "." + (d < 0 ? 5 : (d - 1) / 7 + 1) + "." + r.getDayOfWeek().getValue() % 7 + "/"
+					+ String.format("%02d:%02d", at.getHour(), at.getMinute());
+		}
+		return s;
 	}
 
 	/** True when the scope keeps saved data (its records or totals): the SDK then keeps the data's stamp, now. */
@@ -936,16 +1244,82 @@ final class SdkSave {
 	static final java.util.regex.Pattern NO_DESCRIPTION = java.util.regex.Pattern.compile("(<Value xsi:type=\"DiscreteValue\" id=\"[0-9]+\"><IsNull>[^<]*</IsNull>)(?!<Description)");
 	static final java.util.regex.Pattern SECOND_COLUMN = java.util.regex.Pattern.compile("(</Column><Column xsi:type=\"PromptPickListColumn\" id=\"[0-9]+\"><Name>)[^<]*(</Name>)");
 
-	/** The prompts: a default value has a Description (empty when it has none); a pick list's second column is Description. */
+	static final java.util.regex.Pattern META_OBJECT = java.util.regex.Pattern.compile("<MetaObject .*?</MetaObject>", java.util.regex.Pattern.DOTALL);
+	static final java.util.regex.Pattern GROUP_REF = java.util.regex.Pattern.compile("<PromptGroupRef>([^<]*)</PromptGroupRef>");
+	static final java.util.regex.Pattern OBJECT_ID = java.util.regex.Pattern.compile("<ID>([^<]*)</ID>");
+
+	/**
+	 * The prompts: a default value has a Description (empty when it has none); the pick list of a parameter with
+	 * default values has Description for its second column.
+	 */
 	static void prompts(Doc doc) {
 		for (rptkit.core.Report.Part p : doc.src.codec.parts) {
 			if (!p.base().equals("PromptManager")) continue;
+			java.util.Set<String> listed = new java.util.HashSet<>();
+			for (rptkit.core.Report.Segment g : p.segments) {
+				if (g.plain == null) continue;
+				java.util.regex.Matcher m = META_OBJECT.matcher(new String(g.plain, java.nio.charset.StandardCharsets.UTF_8));
+				while (m.find()) {
+					java.util.regex.Matcher r = GROUP_REF.matcher(m.group());
+					if (r.find() && m.group().contains("<DefaultValues")) listed.add(r.group(1));
+				}
+			}
 			for (rptkit.core.Report.Segment g : p.segments) {
 				if (g.plain == null) continue;
 				String x = new String(g.plain, java.nio.charset.StandardCharsets.UTF_8);
-				String y = SECOND_COLUMN.matcher(NO_DESCRIPTION.matcher(x).replaceAll("$1<Description/>")).replaceAll("$1Description$2");
-				if (!y.equals(x)) g.plain = y.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+				java.util.regex.Matcher m = META_OBJECT.matcher(NO_DESCRIPTION.matcher(x).replaceAll("$1<Description/>"));
+				StringBuffer y = new StringBuffer();
+				while (m.find()) {
+					java.util.regex.Matcher id = OBJECT_ID.matcher(m.group());
+					String o = id.find() && listed.contains(id.group(1)) ? SECOND_COLUMN.matcher(m.group()).replaceAll("$1Description$2") : m.group();
+					m.appendReplacement(y, java.util.regex.Matcher.quoteReplacement(o));
+				}
+				m.appendTail(y);
+				if (!y.toString().equals(x)) g.plain = y.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
 			}
+			if (p.segments.size() == 2 && p.segments.get(1).plain != null) promptGroups(doc, p);
+		}
+	}
+
+	static final java.util.regex.Pattern PICK_LIST = java.util.regex.Pattern.compile("<PickList .*?</PickList>", java.util.regex.Pattern.DOTALL);
+	static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("id=\"[0-9]+\"");
+
+	/**
+	 * Crystal Reports XI saved two segments: the SDK adds the third, the prompt groups of the second without their pick
+	 * lists and numbered again, and its place in the index (365) beside it.
+	 */
+	static void promptGroups(Doc doc, rptkit.core.Report.Part p) {
+		Tslv.Record index = null;
+		for (rptkit.core.Report.Part c : doc.src.codec.parts) {
+			if (!c.base().equals("Contents") || !c.storage().equals(p.storage()) || c.segments.isEmpty() || c.segments.get(0).records == null) continue;
+			for (Tslv.Record r : c.segments.get(0).records.records) if (r.tag() == 365) index = r;
+			c.segments.get(0).edited = true;
+		}
+		if (index == null || index.length() != 24) return;
+		String x = new String(p.segments.get(1).plain, java.nio.charset.StandardCharsets.UTF_8);
+		java.util.regex.Matcher m = ID.matcher(PICK_LIST.matcher(x).replaceAll(""));
+		StringBuffer y = new StringBuffer();
+		int n = 0;
+		while (m.find()) m.appendReplacement(y, "id=\"" + ++n + "\"");
+		m.appendTail(y);
+		int end = 0;
+		for (rptkit.core.Report.Segment s : p.segments) end += s.zlib.length;
+		rptkit.core.Report.append(p, y.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		byte[] pair = new byte[8];
+		Bytes.put32(pair, 0, end);
+		index.setBody(Bytes.cat(index.body(), pair));
+	}
+
+	/** An ExportFormatOptionsStream with no options (372 count 0) goes. */
+	static void exportOptions(Doc doc) {
+		rptkit.core.Report codec = doc.src.codec;
+		for (java.util.Iterator<rptkit.core.Report.Part> it = codec.parts.iterator(); it.hasNext();) {
+			rptkit.core.Report.Part p = it.next();
+			if (!p.base().equals("ExportFormatOptionsStream") || p.segments.isEmpty() || p.segments.get(0).records == null) continue;
+			List<Tslv.Record> rs = p.segments.get(0).records.records;
+			if (rs.isEmpty() || rs.get(0).tag() != 372 || rs.get(0).length() != 2 || Bytes.u16(rs.get(0).body(), 0) != 0) continue;
+			codec.cfb.remove(p.path());
+			it.remove();
 		}
 	}
 

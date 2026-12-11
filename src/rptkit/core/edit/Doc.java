@@ -22,6 +22,8 @@ public final class Doc {
 	private final Map<String, Records> contents = new HashMap<>();
 	/** Saved data dropped by an edit (the warning is given once). */
 	public boolean savedDataDropped;
+	/** EnableSaveDataWithReport was turned off: the save leaves the saved data out. */
+	public boolean discardData;
 	public final List<String> saveWarnings = new ArrayList<>();
 	/** The report as it was opened, for the rules on parameters without values (see {@link MissingValues}). */
 	MissingValues.AtOpen atOpen = new MissingValues.AtOpen();

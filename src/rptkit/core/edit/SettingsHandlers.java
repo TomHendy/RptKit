@@ -337,8 +337,10 @@ public final class SettingsHandlers {
 				int bit = n.equals("EnableSaveDataWithReport") ? 2 : 1;
 				boolean on = (flags & bit) != 0;
 				if (on == (Boolean) v) continue;
-				if (bit == 2) throw new EditError(n + ": saving the data with the report is turned " + ((Boolean) v ? "on" : "off") + " only in the Crystal Reports designer");
-				Bytes.put32(o100.b, at100, (Boolean) v ? flags | 1 : flags & ~1);
+				if (bit == 2 && ((Boolean) v || !SdkSave.applies(e.doc)))
+					throw new EditError(n + ": saving the data with the report is turned " + ((Boolean) v ? "on" : "off") + " only in the Crystal Reports designer");
+				if (bit == 2) e.doc.discardData = true;
+				Bytes.put32(o100.b, at100, (Boolean) v ? flags | bit : flags & ~bit);
 			}
 			// the rest the runtime takes and does not save
 		}

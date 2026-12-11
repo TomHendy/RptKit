@@ -137,6 +137,29 @@ public final class QeSession {
 		return m;
 	}
 
+	/** Maps every id: data sources, properties, tables, fields, parameters, links and the fields a link joins. */
+	public void renumber(java.util.function.IntUnaryOperator f) {
+		for (Ds d : sources) {
+			if (!d.ok) continue;
+			d.ver = f.applyAsInt(d.ver);
+			for (Prop p : d.logon) p.num = f.applyAsInt(p.num);
+			for (Prop p : d.other) p.num = f.applyAsInt(p.num);
+			for (Table t : d.tables) {
+				t.id = f.applyAsInt(t.id);
+				for (QeTree.Node n : t.node.kids(4)) mapIds(n, f, 1);
+				for (QeTree.Node n : t.node.kids(7)) mapIds(n, f, 1);
+				t.rebuild();
+			}
+		}
+		for (QeTree.Node l : links()) mapIds(l, f, 3);
+	}
+
+	static void mapIds(QeTree.Node n, java.util.function.IntUnaryOperator f, int count) {
+		byte[] b = n.head().clone();
+		for (int i = 0; i < count; i++) QeTree.B.put32(b, 4 * i, f.applyAsInt(QeTree.B.s32(b, 4 * i)));
+		n.setHead(b);
+	}
+
 	public Table table(String alias) {
 		for (Ds d : sources) for (Table t : d.tables) if (t.alias.equalsIgnoreCase(alias)) return t;
 		return null;
@@ -304,6 +327,27 @@ public final class QeSession {
 			return p;
 		}
 
+		/**
+		 * A property framed as this one, with its own number, name (its display name too), description, value (variant
+		 * type and bytes), kind and the s32 pair after the kind.
+		 */
+		public Prop like(int num, String name, String desc, int vt, byte[] value, int kind, int[] after) {
+			Prop p = new Prop(node.copy());
+			p.num = num;
+			p.name = name;
+			p.display = name;
+			p.desc = desc;
+			p.vt = vt;
+			p.value = null;
+			p.valueRaw = value;
+			p.kind = kind;
+			p.tail = new ArrayList<>();
+			p.tail.add(QeTree.B.cat(QeTree.s32(after[0]), QeTree.s32(after[1])));
+			p.changed = true;
+			p.rebuild();
+			return p;
+		}
+
 		/** No value (VT_EMPTY), as the designer saves a password. */
 		public void clear() {
 			vt = 0;
@@ -334,7 +378,7 @@ public final class QeSession {
 			QeTree.Node v11 = (QeTree.Node) node.items.stream().filter(x -> x instanceof QeTree.Node).findFirst().get();
 			if (changed) {
 				QeTree.Node v12 = v11.kid(12);
-				byte[] val = vt == 8 ? QeTree.str((String) value) : vt == 11 ? new byte[] {0, (byte) (((Boolean) value) ? 1 : 0)} : valueRaw;
+				byte[] val = vt == 8 ? QeTree.str((String) value) : vt == 11 && value instanceof Boolean ? new byte[] {0, (byte) (((Boolean) value) ? 1 : 0)} : valueRaw;
 				v12.items.clear();
 				v12.items.add(QeTree.B.cat(new byte[4], new byte[] {(byte) (vt >>> 8), (byte) vt}, val));
 			}

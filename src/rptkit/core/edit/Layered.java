@@ -43,6 +43,8 @@ public final class Layered {
 
 	public int levels() { return chain.size(); }
 
+	public int tag(int level) { return chain.get(level).tag(); }
+
 	/** The level whose record has this tag, or -1. */
 	public int level(int tag) {
 		for (int i = 0; i < chain.size(); i++) if (chain.get(i).tag() == tag) return i;
