@@ -84,7 +84,7 @@ final class ObjectMoveHandlers {
 			List<Tslv.Record> g = new ArrayList<>(rs.group(o.rec.src));
 			rs.removeGroup(o.rec.src);
 			// written as the runtime writes the object anew, as a copy is (its placement and format; field formats stay)
-			ObjectAddHandlers.runtimeForm(g, false);
+			if (!SdkDefaults.on(e)) ObjectAddHandlers.runtimeForm(g, false);
 			int[] hc = NewObjects.heightCount(from.rec.src);
 			NewObjects.setHeightCount(from.rec.src, null, Math.max(0, hc[1] - 1));
 			if (end >= 0) {

@@ -227,6 +227,17 @@ public final class GroupAddHandlers {
 		Records rs = e.doc.contents(r);
 		for (int k = gi; k < count; k++)
 			for (Tslv.Record x : rs.group(r.groups.get(k).pair.src)) shift155(x, k);
+		// a chart's 284 names the group of its section, from 1 (SDK: a chart in group 1's header reads 2 after a group goes before)
+		for (Tslv.Record x : rs.list()) {
+			if (x.tag() != 284 || x.length() == 0) continue;
+			Layered l = new Layered(x);
+			byte[] b = l.own(0);
+			if (b.length < 2 || Bytes.u16(b, 0) <= gi) continue;
+			b = Bytes.copy(b);
+			Bytes.put16(b, 0, Bytes.u16(b, 0) + 1);
+			l.setOwn(0, b);
+			l.commit();
+		}
 		for (Report.Summary s : r.summaries) {
 			if (s.owner != 1 || s.group < gi) continue;
 			Layered l = new Layered(s.rec.src);

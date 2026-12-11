@@ -83,6 +83,7 @@ public final class SectionAddHandlers {
 			byte[] own254 = el.ownOf(254);
 			own254[0] = own155[0];
 			own254[2] = own156.length >= 2 ? own156[1] : 0;
+			if (SdkDefaults.on(e) && own254.length > 28) own254[28] = 1;
 			el.setOwnOf(254, own254);
 			el.commit();
 			List<Tslv.Record> g = new ArrayList<>(Arrays.asList(wrap, r157, expert, NewObjects.close(tag)));

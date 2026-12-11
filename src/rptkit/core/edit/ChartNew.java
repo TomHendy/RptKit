@@ -645,7 +645,7 @@ final class ChartNew {
 			if (m.find() && BEFORE_CHARTS.contains(m.group(1))) last = Math.max(last, Integer.parseInt(m.group(2)));
 		}
 		int n = last + 1;
-		moveAfterCharts(e, r, n, 1);
+		if (!SdkDefaults.on(e)) moveAfterCharts(e, r, n, 1);
 		return n;
 	}
 

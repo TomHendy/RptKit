@@ -97,6 +97,8 @@ final class Checker {
     }
 
     Type basicResult = Type.UNKNOWN;
+    /** The text compares strings: =, <>, <, >, in, like, startswith or a select on a string. */
+    boolean comparesStrings;
 
     /** Whether a Basic formula assigns to Formula anywhere. */
     private static boolean assigns(Node n) {
@@ -746,12 +748,15 @@ final class Checker {
                 return Type.STRING;
             }
             case "=": case "<>": case "<": case ">": case "<=": case ">=":
+                if (l.base == Type.Base.STRING || r.base == Type.Base.STRING) comparesStrings = true;
                 compare(op, l, r, ln, rn);
                 return Type.BOOLEAN;
             case "in":
+                if (l.base == Type.Base.STRING || r.base == Type.Base.STRING) comparesStrings = true;
                 in(l, r, ln, rn);
                 return Type.BOOLEAN;
             case "like": case "startswith":
+                comparesStrings = true;
                 if (!l.unknown() && !l.is(Type.Base.STRING)) error("type", "A string is required here.", ln);
                 if (!r.unknown() && !(r.base == Type.Base.STRING && r.shape != Type.RANGE))
                     error("type", "A string or a string array is required here.", rn);
@@ -1023,6 +1028,7 @@ final class Checker {
 
     private Type select(Node n) {
         Type s = visit(n.kid(0));
+        if (s.base == Type.Base.STRING) comparesStrings = true;
         Type r = Type.UNKNOWN;
         for (int i = 1; i < n.kids.size(); i++) {
             Node cs = n.kids.get(i);

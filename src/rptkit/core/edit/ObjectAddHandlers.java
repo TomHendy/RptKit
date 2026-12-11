@@ -188,6 +188,11 @@ public final class ObjectAddHandlers {
 		NewObjects.checkName(e);
 		NewObjects.fresh(g, kind.equals("field") && e.doc.model.fonts.isEmpty() ? 0 : 0x10);
 		NewObjects.base158(g.get(0), null, null, e.name);
+		if (SdkDefaults.on(e)) {
+			if (kind.equals("text")) SdkDefaults.text(g);
+			if (kind.equals("field") && fr.valueType != 14) SdkDefaults.field(g, fr.valueType, fr.kind == 2);
+			if (kind.equals("box")) SdkDefaults.box(g);
+		}
 		try {
 			if (fr != null && fr.needsRecord) NewObjects.addSpecialRecord(e, fr.specialCode);
 			// a database field the field block does not list yet: its 115 goes after the last one; the saved records,
@@ -219,6 +224,16 @@ public final class ObjectAddHandlers {
 		borderPlace(e, e.name);
 		NewObjects.fit(e, e.name);
 		lineDirection(e, e.name);
+		if (SdkDefaults.on(e) && kind.equals("line")) {
+			SdkDefaults.lineSide(Parts.object(e.scope(), e.name));
+			NewObjects.reload(e);
+		}
+		// the SDK adds a text with its alignment Default; the values set after the add do not change it
+		if (SdkDefaults.on(e) && kind.equals("text") && values.keySet().stream().noneMatch(k -> k.toLowerCase(java.util.Locale.ROOT).contains("alignment"))) {
+			Report.Obj t = Parts.object(e.scope(), e.name);
+			if (t != null) SdkDefaults.text(java.util.Collections.singletonList(Parts.kid(t.rec, 253)));
+			NewObjects.reload(e);
+		}
 		if (kind.equals("flash")) FlashParts.original(e, e.name);
 		if (fr != null && fr.kind == 1) staleFormula(e, e.scope(), fr.ref.substring(1));
 		e.change(e.label() + ": added");
@@ -507,8 +522,10 @@ public final class ObjectAddHandlers {
 			}
 			if (blob) BlobParts.copy(e, o, g);
 				if (flash) FlashParts.copy(e, o, g);
-			if (o.tag == 170) lineStyleSides(g.get(0) == null ? null : NewObjects.first(g, 237), o);
-			runtimeForm(g);
+			if (!SdkDefaults.on(e)) {
+				if (o.tag == 170) lineStyleSides(g.get(0) == null ? null : NewObjects.first(g, 237), o);
+				runtimeForm(g);
+			}
 			NewObjects.ownFormulas(e, r, g);
 			NewObjects.insertObject(e, s, g);
 		} catch (IOException x) {

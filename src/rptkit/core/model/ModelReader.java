@@ -901,6 +901,9 @@ public final class ModelReader {
 				}
 				if (k.tag == 5) r.page.noPrinter = true;
 			}
+			int[] size = rptkit.core.ReportSettings.pageSize(body, r.page.width, r.page.height);
+			r.page.width = size[0];
+			r.page.height = size[1];
 			// record 102 nested in the report body carries the margins
 			Rec rep102 = body; // the report body itself is a 102 record: [1..] four margins
 			Cur c = new Cur(rep102.body, rep102.own);

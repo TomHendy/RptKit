@@ -312,6 +312,17 @@ public final class QeSession {
 			changed = true;
 		}
 
+		/** A VT_UI4 value; false when it already has it. */
+		public boolean setUInt(int v) {
+			byte[] raw = QeTree.s32(v);
+			if (vt == 19 && java.util.Arrays.equals(raw, valueRaw)) return false;
+			vt = 19;
+			value = null;
+			valueRaw = raw;
+			changed = true;
+			return true;
+		}
+
 		public void set(Object v) {
 			if (v instanceof Boolean) { vt = 11; value = v; }
 			else { vt = 8; value = v == null ? null : v.toString(); } // "" is written as count 1 and the NUL (as the runtime does)

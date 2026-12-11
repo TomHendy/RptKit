@@ -167,7 +167,7 @@ final class ChartParts {
 					Matcher q = ChartNew.STREAM_NUMBER.matcher(p.substring(p.lastIndexOf('/') + 1));
 					if (q.find() && Integer.parseInt(q.group(2)) > n) above = true;
 				}
-				if (!above) ChartNew.moveAfterCharts(e, e.scope(), n + 1, -1);
+				if (!above && !SdkDefaults.on(e)) ChartNew.moveAfterCharts(e, e.scope(), n + 1, -1);
 			}
 		}
 		if (changeLine) e.change(e.label() + ": removed");

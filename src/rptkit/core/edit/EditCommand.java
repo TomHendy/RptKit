@@ -113,6 +113,7 @@ public final class EditCommand {
 		try {
 			MissingValues.atSave(doc);
 			SaveChecks.run(doc);
+			if (SdkSave.applies(doc)) SdkSave.run(doc);
 			byte[] bytes = doc.encode();
 			warnings.addAll(doc.saveWarnings);
 			// the output must read back

@@ -484,16 +484,41 @@ public final class FormulaHandlers {
 	 * formulas those use.
 	 */
 	static Set<String> usedFormulas(Edit e, Report scope) {
+		return usedFormulas(e.doc, scope);
+	}
+
+	static Set<String> usedFormulas(Doc doc, Report scope) {
+		return usedFormulas(doc, scope, false);
+	}
+
+	/** code: a name in a comment does not count (the SDK's compile). */
+	static Set<String> usedFormulas(Doc doc, Report scope, boolean code) {
+		return usedFormulas(doc, scope, code, null);
+	}
+
+	/** without: an object whose uses do not count (its records and condition formulas). */
+	static Set<String> usedFormulas(Doc doc, Report scope, boolean code, Report.Obj without) {
 		Set<String> used = new HashSet<>();
-		for (Report.Section s : scope.sections()) for (Report.Obj o : s.objects) collect(o, used);
-		for (Report.Formula f : scope.formulas) if (f.kind != 0) used.addAll(refsOf(f.text));
-		used.addAll(refsOf(scope.recordSelection));
-		used.addAll(refsOf(scope.groupSelection));
+		Set<Tslv.Record> skip = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+		if (without != null && without.rec != null) {
+			try {
+				skip.addAll(doc.contents(scope).group(without.rec.src));
+			} catch (IOException x) {
+				// nothing to skip
+			}
+		}
+		for (Report.Section s : scope.sections()) for (Report.Obj o : s.objects) if (o.rec == null || !skip.contains(o.rec.src)) collect(o, used);
+		for (Report.Formula f : scope.formulas) {
+			if (f.kind == 0 || f.rec != null && skip.contains(f.rec.src)) continue;
+			used.addAll(refsOf(code ? uncommented(f.text, f.basic) : f.text));
+		}
+		used.addAll(refsOf(code ? uncommented(scope.recordSelection, false) : scope.recordSelection));
+		used.addAll(refsOf(code ? uncommented(scope.groupSelection, false) : scope.groupSelection));
 		// named by a record that is not a formula's (group, sort, summary, chart, subreport link)
 		try {
-			for (Tslv.Record r : e.doc.contents(scope).list()) {
+			for (Tslv.Record r : doc.contents(scope).list()) {
 				int t = r.tag();
-				if (t == 119 || t == 159 || t == 196 || r.length() == 0) continue;
+				if (t == 119 || t == 159 || t == 196 || r.length() == 0 || skip.contains(r)) continue;
 				for (byte[] body : Refs.levels(r)) for (int[] at : Refs.names(body)) {
 					String s = Refs.text(body, at[0], at[1]);
 					if (s.startsWith("@")) used.add(s.substring(1).toLowerCase(Locale.ROOT));
@@ -509,10 +534,30 @@ public final class FormulaHandlers {
 			grew = false;
 			for (Report.Formula f : scope.userFormulas()) {
 				if (!used.contains(f.name.toLowerCase(Locale.ROOT))) continue;
-				for (String d : refsOf(f.text)) if (used.add(d)) grew = true;
+				for (String d : refsOf(code ? uncommented(f.text, f.basic) : f.text)) if (used.add(d)) grew = true;
 			}
 		}
 		return used;
+	}
+
+	/** The text without its comments: // in Crystal syntax, ' and Rem in Basic (strings kept). */
+	static String uncommented(String text, boolean basic) {
+		if (text == null) return "";
+		if (!basic) return Fx.stripComments(text);
+		StringBuilder b = new StringBuilder();
+		for (String line : text.split("\n", -1)) {
+			boolean in = false;
+			int cut = line.length();
+			for (int i = 0; i < line.length(); i++) {
+				char ch = line.charAt(i);
+				if (ch == '"') in = !in;
+				else if (!in && ch == '\'') { cut = i; break; }
+				else if (!in && (i == 0 || !Character.isLetterOrDigit(line.charAt(i - 1))) && line.regionMatches(true, i, "rem", 0, 3)
+						&& (i + 3 == line.length() || Character.isWhitespace(line.charAt(i + 3))) && line.substring(0, i).trim().replace(":", "").isEmpty()) { cut = i; break; }
+			}
+			b.append(line, 0, cut).append('\n');
+		}
+		return b.toString();
 	}
 
 	static void collect(Report.Obj o, Set<String> used) {

@@ -41,6 +41,7 @@ public final class FormulaChecker {
         private final List<Diagnostic> warnings;
         private final References refs;
         private final String type;
+        boolean comparesStrings;
 
         Result(List<Diagnostic> errors, List<Diagnostic> warnings, References refs, String type) {
             this.errors = Collections.unmodifiableList(errors);
@@ -73,6 +74,11 @@ public final class FormulaChecker {
 
         public References references() {
             return refs;
+        }
+
+        /** The text compares strings (the SDK's option byte 11). */
+        public boolean comparesStrings() {
+            return comparesStrings;
         }
 
         /** The type of the formula's value (number, string, dateTime, ...), or unknown. */
@@ -142,7 +148,9 @@ public final class FormulaChecker {
             c.returns = bp.returns;
         }
         Type t = c.formula(root, params);
-        return new Result(c.errors, c.warnings, refs, t.name());
+        Result res = new Result(c.errors, c.warnings, refs, t.name());
+        res.comparesStrings = c.comparesStrings;
+        return res;
     }
 
     /** The names of the built-in functions and constants the checker knows. */

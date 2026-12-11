@@ -191,16 +191,9 @@ public final class ReportSettings {
 		int left = pg.defaultMargins ? 360 : pg.marginLeft, right = pg.defaultMargins ? 360 : pg.marginRight;
 		int top = pg.defaultMargins ? 360 : pg.marginTop, bottom = pg.defaultMargins ? 360 : pg.marginBottom;
 		Obj o = new Obj("(PrintOptions)");
-		int pw = pg.width, ph = pg.height;
-		if (page == null) {
-			// no page record: the page is the printer's paper, turned for landscape (probe f/pp.py, every size both ways)
-			int size = dm[1];
-			if (size >= 1 && size < PAGE.length) { pw = PAGE[size][0]; ph = PAGE[size][1]; }
-			if (dm[0] == 2) { int t = pw; pw = ph; ph = t; }
-		}
-		o.put("ContentHeight", ph - top - bottom);
-		o.put("ContentWidth", pw - left - right);
-		o.put("DissociatePageSizeAndPrinterPaperSize", page != null && page.body.length > page.own && page.body[page.body.length - 1 - trailing(page)] != 0);
+		o.put("ContentHeight", pg.height - top - bottom);
+		o.put("ContentWidth", pg.width - left - right);
+		o.put("DissociatePageSizeAndPrinterPaperSize", dissociated(page));
 		o.put("DriverName", "DISPLAY");
 		Obj m = new Obj("(PageMargins)");
 		m.put("Bottom", bottom);
@@ -220,6 +213,24 @@ public final class ReportSettings {
 		o.put("PrinterName", "");
 		o.put("PrinterType", "noPrinter");
 		return o;
+	}
+
+	/**
+	 * The page, width then height: the printer's paper turned for landscape, unless the page record dissociates the
+	 * page from it or the paper size is not known (corpus probe against the SDK's PageContentWidth and Height).
+	 */
+	public static int[] pageSize(Rec body, int width, int height) {
+		Rec page = kid(body, 398);
+		if (dissociated(page)) return new int[] {width, height};
+		int[] dm = devmode(printer(body));
+		int size = dm[1];
+		if (size >= 1 && size < PAGE.length) { width = PAGE[size][0]; height = PAGE[size][1]; }
+		else if (page != null) return new int[] {width, height};
+		return dm[0] == 2 ? new int[] {height, width} : new int[] {width, height};
+	}
+
+	static boolean dissociated(Rec page) {
+		return page != null && page.body.length > page.own && page.body[page.body.length - 1 - trailing(page)] != 0;
 	}
 
 	/** 398's trailing zero bytes after the dissociate flag (some files have four more). */

@@ -89,7 +89,8 @@ public final class GuidelineHandlers {
 	@SuppressWarnings("unchecked")
 	static void save(Doc doc, List<String> changes, List<String> warnings, List<String> errors) {
 		Map<Tslv.Record, int[]> was = (Map<Tslv.Record, int[]>) doc.state.get(STATE);
-		if (was == null) return;
+		// the SDK keeps an object on its guidelines wherever an edit puts it (oracle: exact/mv, Text9 moved)
+		if (was == null || SdkSave.applies(doc)) return;
 		List<Report> scopes = new ArrayList<>();
 		scopes.add(doc.model);
 		scopes.addAll(doc.model.subreports);

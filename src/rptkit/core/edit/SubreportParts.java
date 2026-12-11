@@ -243,7 +243,7 @@ final class SubreportParts {
 			Bytes.put32(own, 0, n);
 			l.setOwn(0, own);
 			l.commit();
-			ObjectAddHandlers.runtimeForm(g);
+			if (!SdkDefaults.on(e)) ObjectAddHandlers.runtimeForm(g);
 			NewObjects.ownFormulas(e, main, g);
 			NewObjects.insertObject(e, s, g);
 			// the main report's list

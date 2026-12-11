@@ -76,7 +76,7 @@ Made in the designer, not by RptKit (API.md lists them all under "Limits"):
 - a chart's fonts, legend, axes and other properties, Group-layout charts (other than a type of the same family), and picture fills;
 - EMF pictures, OLE objects other than pictures, maps and OLAP grids;
 - new command parameters, and anything read from the database;
-- the designer's guidelines (an object an edit moves off one is detached from it).
+- the designer's guidelines (an object an edit moves off one is detached from it, except in a report the designer saved).
 
 ## Saved data
 
@@ -85,6 +85,8 @@ RptKit never reads the database, so it cannot make a report's saved data again. 
 ## How saving works
 
 RptKit changes only the records an edit touches and writes every other part of the file back byte for byte: its form, its encryption and its compression. New records take the form Crystal Reports gives them.
+
+A report last saved by the Crystal Reports designer or the .NET SDK is saved as the .NET SDK saves it after the same edits. API.md, "Saving", lists what still differs.
 
 ## Status
 

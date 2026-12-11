@@ -27,6 +27,9 @@ public final class Doc {
 	MissingValues.AtOpen atOpen = new MissingValues.AtOpen();
 	/** The model as the report was opened. */
 	Report opened;
+	final long openedAt = System.currentTimeMillis();
+	/** The condition formulas this session added (designer files: the SDK places them on save). */
+	final java.util.Set<rptkit.core.Tslv.Record> newConditions = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
 	/** Work a feature does when the report is saved, after all the edits (as the runtime's save does). */
 	public interface SaveHook {

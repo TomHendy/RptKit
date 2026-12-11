@@ -124,6 +124,7 @@ public final class TextHandlers {
 		Rec fc = like.kid(257);
 		if (fc == null) throw new EditError(e.label() + ": the element has no font to copy");
 		List<Tslv.Record> g = fieldElement(fr, rs.group(fc.src));
+		if (SdkDefaults.on(e) && fr.valueType != 14) SdkDefaults.formats(g, fr.valueType);
 		if (ei < els.size()) {
 			int at = rs.indexOf(like.src);
 			rs.removeGroup(like.src);
@@ -250,7 +251,7 @@ public final class TextHandlers {
 		if (p.size() == from + 2 && p.name(from).equals("Font")) {
 			Rec f = fc.kid(8);
 			if (f == null) throw new EditError(e.label() + ": " + p + ": the element has no font");
-			ObjectHandlers.setFont(f.src, p, v);
+			ObjectHandlers.setFont(f.src, p, v, SdkDefaults.on(e));
 			return;
 		}
 		throw new EditError(e.label() + ": " + p + " cannot be set");
@@ -449,7 +450,9 @@ public final class TextHandlers {
 				String f = pfields.get(i).get(k);
 				if (f != null) {
 					Rec was = shown.get(f.toLowerCase(java.util.Locale.ROOT));
-					fresh.addAll(was != null ? Records.copy(rs.group(was.src)) : fieldElement(refs.get(f), fontGroup(runTemplate)));
+					List<Tslv.Record> fg = was != null ? Records.copy(rs.group(was.src)) : fieldElement(refs.get(f), fontGroup(runTemplate));
+					if (was == null && SdkDefaults.on(e) && refs.get(f).valueType != 14) SdkDefaults.formats(fg, refs.get(f).valueType);
+					fresh.addAll(fg);
 					continue;
 				}
 				List<Tslv.Record> r = Records.copy(runTemplate);

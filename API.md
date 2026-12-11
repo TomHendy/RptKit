@@ -951,7 +951,15 @@ RptKit writes the report file itself.
 - Before writing, the save checks the page: page header and footer sections taller than the page's printable height leave the saved data out ("Page size overflow."), as Crystal Reports does. See [Saved data](#saved-data) for the rest.
 - New records take the form Crystal Reports gives them.
 
-**Guidelines** are kept as they are, with the objects attached to them. An object an edit moves or resizes so that its attached edge, centre or baseline is no longer where it was is detached from that guideline, as the designer does when an object is dragged off one. Each detachment is listed as a change (`object Text1: detached from the guideline at x 8399, ...`). Guidelines cannot be inspected, added or removed through RptKit.
+**Reports the designer saved.** A report whose records are in the designer's form (one last saved by the Crystal Reports designer or the .NET SDK) is saved as the Crystal Reports .NET SDK 13.0.36.5040 saves it after the same edits, so the file matches the SDK's stream for stream:
+- the SDK's version entry, save stamps and summary information;
+- each formula's dependencies, string length and option bytes as the SDK works them out;
+- the database field list as the SDK keeps it. A formula the report uses when it is opened gets its dependencies and their fields. A formula an edit leaves unused loses its dependencies, and a field nothing reads then goes. Changing a text or field object puts the database fields only it shows at the end of the list, and its formulas keep no dependencies. A formula first used by an edit gets its dependencies;
+- picture storages keep their numbers, and objects stay on their guidelines.
+
+What still differs from the SDK's file: values that change on every save (times, GUIDs, the editing time, bytes the SDK leaves uninitialized), printer settings that come from the printer driver, a chart's template (the SDK draws it again), saved data (the SDK writes it out again), and reports last saved by Crystal Reports XI or earlier (the SDK converts them to its own format).
+
+**Guidelines** are kept as they are, with the objects attached to them. An object an edit moves or resizes so that its attached edge, centre or baseline is no longer where it was is detached from that guideline, as the designer does when an object is dragged off one. Each detachment is listed as a change (`object Text1: detached from the guideline at x 8399, ...`). A report the designer saved keeps the object attached, as the SDK does. Guidelines cannot be inspected, added or removed through RptKit.
 
 ## Checking formulas
 
@@ -1021,7 +1029,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
 - **Cross-tabs:** see [Cross-tabs](#cross-tabs). Rows and columns cannot be in specified order or hierarchical.
 - **Tables:** a new parameter in a command's SQL; a stored procedure's parameter made another report type (a Number made a String) and time parameters; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
 - **Report settings:** `EnableSaveDataWithReport`; `EnableSelectDistinctRecords` over a connection other than ODBC, JDBC or an OLE DB provider; `InitialReportPartName` in a report the designer saved; `DissociatePageSizeAndPrinterPaperSize` on a report with no page record; and, on a few reports, a settings record in a layout RptKit does not know (the error says so).
-- **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it (see [Saving](#saving)).
+- **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it, except in a report the designer saved (see [Saving](#saving)).
 - **Lists:** a list is changed item by item or, for the lists named under [Property paths and values](#property-paths-and-values), given whole. Other lists cannot be made longer.
 - **Database:** nothing is read from the database, so a new table's fields, a field's type and a SQL Expression's type are given by hand and not checked against it, and a field's precision is not set.
 - **Saved data** that an edit leaves out of date is left out of the saved report (see [Saved data](#saved-data)). Swapping the names of two constant formulas when one uses the other does this too.

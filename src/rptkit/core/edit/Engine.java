@@ -37,7 +37,17 @@ public final class Engine {
 		Registry reg = Registry.get();
 		// the open hooks take the report as it was opened: once a report, not again for each edit request of a session
 		// (rptkit serve runs one Engine a request on the same Doc)
-		if (doc.state.putIfAbsent("engine.opened", Boolean.TRUE) == null) reg.opened(doc);
+		if (doc.state.putIfAbsent("engine.opened", Boolean.TRUE) == null) {
+			if (SdkSave.applies(doc)) {
+				try {
+					SdkUses.opened(doc);
+				} catch (java.io.IOException | RuntimeException x) {
+					errors.add("the report cannot be opened: " + x.getMessage());
+					return;
+				}
+			}
+			reg.opened(doc);
+		}
 		for (int i = 0; i < edits.size(); i++) {
 			int n = i + 1;
 			Object o = edits.get(i);
@@ -49,8 +59,10 @@ public final class Engine {
 				continue;
 			}
 			Registry.Verb h = reg.verb(e.verb, e.kind);
+			SdkUses.Before uses = null;
 			try {
 				if (h == null) throw new EditError(e.label() + ": " + e.verb + " is not possible on " + e.kind + " in RptKit (use the Crystal Reports designer)");
+				if (SdkSave.applies(doc)) uses = SdkUses.before(e);
 				h.run(e);
 				changes.addAll(e.changes);
 				warnings.addAll(e.warnings);
@@ -65,6 +77,14 @@ public final class Engine {
 				doc.reload();
 			} catch (Exception x) {
 				errors.add("edit " + n + ": " + e.label() + ": the edited report no longer reads (" + x.getMessage() + ")");
+				continue;
+			}
+			if (uses == null || errors.size() > 0 && errors.get(errors.size() - 1).startsWith("edit " + n + ":")) continue;
+			try {
+				SdkUses.after(e, uses);
+			} catch (java.io.IOException | RuntimeException x) {
+				errors.add("edit " + n + ": " + e.label() + ": " + x);
+				if (System.getenv("RPT_DEBUG") != null) x.printStackTrace();
 			}
 		}
 	}

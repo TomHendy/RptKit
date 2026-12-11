@@ -437,6 +437,18 @@ public final class SettingsHandlers {
 		Rec holder = r5 != null ? r5 : r3;
 		Rec r7 = holder == null ? null : kid(holder, 7);
 		if (holder != null && holder.kids.size() > (r7 == null ? 0 : 1)) throw new EditError("this report's printer record holds more than its settings; set its print options in the Crystal Reports designer");
+		if (r7 != null && main.designerForm) {
+			// the SDK changes only the fields set (exact/s orient, margins)
+			byte[] b7 = devmodeSet(r7, diff);
+			o102.commit();
+			if (o398 != null) o398.commit();
+			if (b7 != null) {
+				Own o7 = new Own(r7);
+				o7.b = b7;
+				o7.commit();
+			}
+			return;
+		}
 		int[] dm = ReportSettings.devmode(r7);
 		byte[] formTail = new byte[0];
 		boolean form = false;
