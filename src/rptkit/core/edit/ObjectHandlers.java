@@ -95,6 +95,7 @@ public final class ObjectHandlers {
 		// false or HorizontalAlignment Left, as they were)
 		Report.Obj after = Parts.object(e.scope(), current);
 		if (after != null && !java.util.Arrays.equals(before, bodies(after.rec))) Geometry.moved(after);
+		if (after != null && "Chart".equals(after.kind)) e.doc.state.put(SdkSave.MODIFIED + e.scope().storage + "\n" + after.name, Boolean.TRUE);
 		if (SdkDefaults.on(e)) ConditionHandlers.sdkOrder(e, ConditionHandlers.holders(Parts.object(e.scope(), current)));
 		e.change(e.label() + ": set " + String.join(", ", Edit.hashOrder(values.keySet())));
 	}

@@ -1156,11 +1156,14 @@ final class SdkSave {
 	/** The state key of a chart whose template an edit made new: the runtime has not drawn it. */
 	static final String FRESH = "chart-fresh:";
 
+	/** The state key of a chart an edit set a property of: the SDK's edit of it writes its settings into the template. */
+	static final String MODIFIED = "chart-modified:";
+
 	/**
 	 * The runtime draws each chart as it opens the report, and saves the drawn template: without data, the chart
 	 * engine's sample (see {@link ChartDraw}). A scope that keeps its saved data draws that data instead, left as it is.
 	 */
-	static void draw(Doc doc, List<Report> scopes) {
+	static void draw(Doc doc, List<Report> scopes) throws java.io.IOException {
 		if (doc.opened == null) return;
 		java.util.Map<String, Integer> ordinals = new java.util.HashMap<>();
 		List<Report> was = new ArrayList<>(doc.opened.subreports);
@@ -1178,17 +1181,23 @@ final class SdkSave {
 				touched.put(t.storage + "\n" + t.name, t);
 			}
 		for (Report r : scopes) {
-			if (keepsData(doc, r.storage)) continue;
+			boolean data = keepsData(doc, r.storage);
 			for (Report.Section s : r.sections()) {
 				for (Report.Obj o : s.objects) {
 					String key = r.storage + "\n" + o.name;
-					if (!"Chart".equals(o.kind) || !ordinals.containsKey(key) || doc.state.containsKey(FRESH + key)) continue;
+					if (!"Chart".equals(o.kind) || !ordinals.containsKey(key)) continue;
 					Charts.Chart c = Charts.find(r, o.name);
-					byte[] now = c == null ? null : c.templateBytes();
-					ChartView.Def def = c == null ? null : Charts.def(c);
-					if (now == null || !Tf3.is(now) || def == null) continue;
+					if (c == null) continue;
 					ChartHandlers.Touched t = touched.get(key);
+					boolean fresh = doc.state.containsKey(FRESH + key);
+					boolean modified = t != null || fresh || doc.state.containsKey(MODIFIED + key);
+					if (modified) edited(doc, r, c, o);
+					if (data || fresh) continue;
+					byte[] now = c.templateBytes();
+					ChartView.Def def = Charts.def(c);
+					if (now == null || !Tf3.is(now) || def == null) continue;
 					byte[] at0 = t != null && t.template0 != null && Tf3.is(t.template0) ? t.template0 : now;
+					ChartView.Def set = def;
 					if (t != null && t.def0 != null) def = ChartView.def(t.def0);
 					ChartDraw.Chart how = new ChartDraw.Chart();
 					how.family = ChartDraw.family(def);
@@ -1211,10 +1220,41 @@ final class SdkSave {
 							ChartDraw.values(drawn, how);
 						}
 					}
+					if (modified) ChartDraw.sync(drawn, set, Tf3.read(at0));
 					ChartDraw.structure(drawn, how);
 					byte[] b = drawn.toBytes();
 					if (!Arrays.equals(b, now)) ChartHandlers.writeTemplate(c, b);
 				}
+			}
+		}
+	}
+
+	/**
+	 * What the SDK's edit of a chart writes outside its template: the chart's size in thousandths of an inch (record 9),
+	 * and flags of the definition's tail (+75, +77, +83, +85, +87) cleared.
+	 */
+	static void edited(Doc doc, Report r, Charts.Chart c, Report.Obj o) throws java.io.IOException {
+		doc.contents(r);
+		Rec d = c.rec.find(289);
+		if (d != null) {
+			byte[] b = d.body.clone();
+			ChartView.Def def = ChartView.def(b);
+			boolean cleared = false;
+			for (int k : new int[] {75, 77, 83, 85, 87})
+				if (def.tail >= 0 && def.tail + k < b.length && b[def.tail + k] != 0) {
+					b[def.tail + k] = 0;
+					cleared = true;
+				}
+			if (cleared) d.src.setBody(b);
+		}
+		Tslv.Record size = Parts.kid(o.rec, 9);
+		if (size != null) {
+			byte[] b = size.body();
+			int at = PictureParts.scaleAt(b);
+			if (at + 8 <= b.length) {
+				Bytes.put32(b, at, (int) Math.round(o.width * 25 / 36.0));
+				Bytes.put32(b, at + 4, (int) Math.round(o.height * 25 / 36.0));
+				size.setBody(b);
 			}
 		}
 	}
@@ -1282,7 +1322,7 @@ final class SdkSave {
 			}
 			Rec d = recs.get(i).find(289);
 			if (d == null || d.src == null) continue;
-			byte[] b = d.body.clone();
+			byte[] b = d.src.body();
 			ChartView.Def def = ChartView.def(b);
 			if (def == null) continue;
 			int q = def.settings + 84 + Charts.shiftOf(def);
