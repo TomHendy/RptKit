@@ -34,7 +34,7 @@ public final class ChartHandlers {
 	/** What the save reports for one chart: its state when first edited and what was asked of it. */
 	static final class Touched {
 		String label; // "chart Graph1" or "subreport S: chart Graph1"
-		String scope, name;
+		String scope, name, storage;
 		byte[] template0; // the template as it was
 		byte[] def0; // record 289 as it was
 		final Map<String, String> designer = new LinkedHashMap<>(); // asked: key -> value (valid or not)
@@ -70,6 +70,7 @@ public final class ChartHandlers {
 			t.label = e.label("chart", c.obj.name);
 			t.scope = e.scopePrefix;
 			t.name = c.obj.name;
+			t.storage = c.scope.storage;
 			byte[] tb = c.templateBytes();
 			t.template0 = tb == null ? null : tb.clone();
 			Rec d = c.rec.find(289);

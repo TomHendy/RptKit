@@ -8,8 +8,10 @@ import java.util.Date;
 import java.util.List;
 import rptkit.core.ReportSettings;
 import rptkit.core.Tslv;
+import rptkit.core.chart.ChartDraw;
 import rptkit.core.chart.ChartView;
 import rptkit.core.chart.Charts;
+import rptkit.core.chart.Tf3;
 import rptkit.core.model.Rec;
 import rptkit.core.model.Report;
 
@@ -46,6 +48,7 @@ final class SdkSave {
 		scopes.add(doc.model);
 		scopes.addAll(doc.model.subreports);
 		boolean anyChart = false;
+		draw(doc, scopes);
 		for (Report r : scopes) {
 			charts(doc, r, opened(doc, r));
 			if (!Charts.chartRecords(r).isEmpty()) anyChart = true;
@@ -1149,6 +1152,77 @@ final class SdkSave {
 	}
 
 	// ---- charts ----------------------------------------------------------------------------------------------
+
+	/** The state key of a chart whose template an edit made new: the runtime has not drawn it. */
+	static final String FRESH = "chart-fresh:";
+
+	/**
+	 * The runtime draws each chart as it opens the report, and saves the drawn template: without data, the chart
+	 * engine's sample (see {@link ChartDraw}). A scope that keeps its saved data draws that data instead, left as it is.
+	 */
+	static void draw(Doc doc, List<Report> scopes) {
+		if (doc.opened == null) return;
+		java.util.Map<String, Integer> ordinals = new java.util.HashMap<>();
+		List<Report> was = new ArrayList<>(doc.opened.subreports);
+		was.sort(java.util.Comparator.comparingInt(s -> subdocument(s.storage)));
+		was.add(0, doc.opened);
+		for (Report r : was)
+			for (Rec x : Charts.chartRecords(r))
+				for (Report.Section s : r.sections())
+					for (Report.Obj o : s.objects) if (o.rec == x) ordinals.putIfAbsent(r.storage + "\n" + o.name, ordinals.size() + 1);
+		java.util.Map<String, ChartHandlers.Touched> touched = new java.util.HashMap<>();
+		Object state = doc.state.get("charts");
+		if (state instanceof java.util.Map)
+			for (Object v : ((java.util.Map<?, ?>) state).values()) {
+				ChartHandlers.Touched t = (ChartHandlers.Touched) v;
+				touched.put(t.storage + "\n" + t.name, t);
+			}
+		for (Report r : scopes) {
+			if (keepsData(doc, r.storage)) continue;
+			for (Report.Section s : r.sections()) {
+				for (Report.Obj o : s.objects) {
+					String key = r.storage + "\n" + o.name;
+					if (!"Chart".equals(o.kind) || !ordinals.containsKey(key) || doc.state.containsKey(FRESH + key)) continue;
+					Charts.Chart c = Charts.find(r, o.name);
+					byte[] now = c == null ? null : c.templateBytes();
+					ChartView.Def def = c == null ? null : Charts.def(c);
+					if (now == null || !Tf3.is(now) || def == null) continue;
+					ChartHandlers.Touched t = touched.get(key);
+					byte[] at0 = t != null && t.template0 != null && Tf3.is(t.template0) ? t.template0 : now;
+					if (t != null && t.def0 != null) def = ChartView.def(t.def0);
+					ChartDraw.Chart how = new ChartDraw.Chart();
+					how.family = ChartDraw.family(def);
+					Rec k284 = c.rec.find(284);
+					how.group = k284 != null && k284.body.length > k284.own + 2 && k284.body[k284.own + 2] == 1;
+					how.ordinal = ordinals.get(key);
+					how.palette = ChartDraw.palette(def);
+					how.legend = def.set(1) != 0;
+					Tf3 drawn = Tf3.read(at0), edited = Tf3.read(now);
+					ChartDraw.values(drawn, how);
+					if (at0 != now) {
+						Tf3 was0 = Tf3.read(at0);
+						if (was0.recs.size() == edited.recs.size()) {
+							for (int i = 0; i < edited.recs.size(); i++) {
+								Tf3.Rec a = was0.recs.get(i), b = edited.recs.get(i);
+								if (a.id != b.id || !Arrays.equals(a.data, b.data)) drawn.recs.set(i, b);
+							}
+						} else {
+							drawn = edited;
+							ChartDraw.values(drawn, how);
+						}
+					}
+					ChartDraw.structure(drawn, how);
+					byte[] b = drawn.toBytes();
+					if (!Arrays.equals(b, now)) ChartHandlers.writeTemplate(c, b);
+				}
+			}
+		}
+	}
+
+	static int subdocument(String storage) {
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9]+)$").matcher(storage);
+		return m.find() ? Integer.parseInt(m.group(1)) : Integer.MAX_VALUE;
+	}
 
 	/** The scope as the report was opened, or null for a new one. */
 	static Report opened(Doc doc, Report r) {

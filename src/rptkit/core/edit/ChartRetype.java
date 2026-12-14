@@ -126,6 +126,7 @@ final class ChartRetype {
 		}
 		d.src.setBody(def);
 		ChartHandlers.writeTemplate(c, tf.toBytes());
+		e.doc.state.put(SdkSave.FRESH + r.storage + "\n" + o.name, Boolean.TRUE);
 		if (!kept) {
 			if (e.doc.hasSavedData()) e.doc.dropSavedDataAs(DROPPED);
 			e.warn(e.label() + ": the chart's fonts, axes and layout are a new " + type + " chart's (a " + curType
