@@ -73,20 +73,19 @@ public final class ChartView {
 			}
 		}
 		d.settings = o;
-		// the two face names after the settings block
-		for (int st = o + 8; st < b.length - 8; st++) {
-			int n = s32(b, st);
-			if (n < 1 || n > 33 || st + 4 + n > b.length || b[st + 4 + n - 1] != 0) continue;
-			boolean ok = true;
-			for (int k = st + 4; k < st + 4 + n - 1; k++) if (b[k] < 32 || b[k] >= 127) { ok = false; break; }
-			if (!ok) continue;
-			int n2 = s32(b, st + 4 + n);
-			if (n2 < 1 || n2 > 33) continue;
-			int p = st + 4 + n + 4 + n2;
-			d.tail = p;
-			break;
-		}
+		// the two face names after the settings block: where the type's settings end, else the first that reads as two names
+		d.tail = faces(b, o + 110 + (d.pie() ? 2 : d.type == 5 || d.type == 6 ? 1 : 0));
+		for (int st = o + 8; d.tail < 0 && st < b.length - 8; st++) d.tail = faces(b, st);
 		return d;
+	}
+
+	/** Where the tail starts when two face names start at {@code st}; -1 when they do not. */
+	static int faces(byte[] b, int st) {
+		int n = s32(b, st);
+		if (n < 1 || n > 33 || st + 4 + n > b.length || b[st + 4 + n - 1] != 0) return -1;
+		for (int k = st + 4; k < st + 4 + n - 1; k++) if (b[k] < 32 || b[k] >= 127) return -1;
+		int n2 = s32(b, st + 4 + n);
+		return n2 < 1 || n2 > 33 ? -1 : st + 4 + n + 4 + n2;
 	}
 
 	// ---------------------------------------------------------------------------------------------- template look-up

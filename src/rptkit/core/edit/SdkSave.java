@@ -1192,13 +1192,13 @@ final class SdkSave {
 					boolean fresh = doc.state.containsKey(FRESH + key);
 					boolean modified = t != null || fresh || doc.state.containsKey(MODIFIED + key);
 					if (modified) edited(doc, r, c, o);
-					if (data || fresh) continue;
+					if (data) continue;
 					byte[] now = c.templateBytes();
 					ChartView.Def def = Charts.def(c);
 					if (now == null || !Tf3.is(now) || def == null) continue;
-					byte[] at0 = t != null && t.template0 != null && Tf3.is(t.template0) ? t.template0 : now;
+					byte[] at0 = !fresh && t != null && t.template0 != null && Tf3.is(t.template0) ? t.template0 : now;
 					ChartView.Def set = def;
-					if (t != null && t.def0 != null) def = ChartView.def(t.def0);
+					if (!fresh && t != null && t.def0 != null) def = ChartView.def(t.def0);
 					ChartDraw.Chart how = new ChartDraw.Chart();
 					how.family = ChartDraw.family(def);
 					Rec k284 = c.rec.find(284);
@@ -1207,13 +1207,23 @@ final class SdkSave {
 					how.palette = ChartDraw.palette(def);
 					how.legend = def.set(1) != 0;
 					Tf3 drawn = Tf3.read(at0), edited = Tf3.read(now);
+					// a new type's template takes the settings and is saved as the SDK leaves it, not drawn
+					if (fresh) {
+						ChartDraw.sync(drawn, set, edited);
+						byte[] b = drawn.toBytes();
+						if (!Arrays.equals(b, now)) ChartHandlers.writeTemplate(c, b);
+						continue;
+					}
 					ChartDraw.values(drawn, how);
+					java.util.Map<Tf3.Rec, byte[]> asked = new java.util.IdentityHashMap<>();
 					if (at0 != now) {
 						Tf3 was0 = Tf3.read(at0);
 						if (was0.recs.size() == edited.recs.size()) {
 							for (int i = 0; i < edited.recs.size(); i++) {
 								Tf3.Rec a = was0.recs.get(i), b = edited.recs.get(i);
-								if (a.id != b.id || !Arrays.equals(a.data, b.data)) drawn.recs.set(i, b);
+								if (a.id == b.id && Arrays.equals(a.data, b.data)) continue;
+								drawn.recs.set(i, b);
+								asked.put(b, b.data.clone());
 							}
 						} else {
 							drawn = edited;
@@ -1221,6 +1231,7 @@ final class SdkSave {
 						}
 					}
 					if (modified) ChartDraw.sync(drawn, set, Tf3.read(at0));
+					for (java.util.Map.Entry<Tf3.Rec, byte[]> x : asked.entrySet()) x.getKey().data = x.getValue();
 					ChartDraw.structure(drawn, how);
 					byte[] b = drawn.toBytes();
 					if (!Arrays.equals(b, now)) ChartHandlers.writeTemplate(c, b);
