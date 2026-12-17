@@ -147,8 +147,8 @@ public final class ChartView {
 		case 36: case 38: return s == 6 ? "donut" : "pie";
 		case 0: case 5: case 9: case 10: return "3dbar";
 		case 7: case 8: case 16: return "3dsurface";
-		case 21: return "bubble";
-		case 42: return "scatter";
+		case 21: case 28: return "bubble";
+		case 32: case 42: return "scatter";
 		case 41: return "radar_line";
 		case 60: return "funnel";
 		case 59: return "gauge";
@@ -294,10 +294,14 @@ public final class ChartView {
 		for (int i = 0; i < t.length; i += 2) STYLE_TYPES.put(t[i], t[i + 1]);
 	}
 
-	/** The graph types drawn across: bars, areas, lines and histograms. */
+	/** The graph types drawn across: bars, areas, lines, histograms, scatters and bubbles. */
 	static boolean horizontal(int g) {
-		return g == 24 || g == 25 || g == 30 || g == 31;
+		return g == 24 || g == 25 || g == 28 || g == 30 || g == 31 || g == 32;
 	}
+
+	/** The definition's types, which the SDK's ChartStyle.Type reads. */
+	static final String[] DEF_TYPES = {"bar", "line", "surface", "pie", "donut", "3dbar", "3dsurface", "scatter", "radar_line", "bubble",
+		"stock_hl", "numeric_x_bar", "gauge", "gantt_start_end", "funnel", "histogram"};
 
 	static String subtype(String type, int g, int s) {
 		switch (type) {
@@ -324,7 +328,7 @@ public final class ChartView {
 	public static Obj chartStyle(Tf3 t, Def d) {
 		Look l = new Look(t);
 		int g = l.num("LOOK_NGRAPHTYPE@#", "Value", 18), s = l.num("LOOK_SUBTYPE@#", "Value", 2);
-		String type = type(g, s, d == null ? 0 : d.type);
+		String type = d != null && d.type >= 0 && d.type < DEF_TYPES.length ? DEF_TYPES[d.type] : type(g, s, 0);
 		Obj o = new Obj("(ChartStyle)");
 		o.put("BarSize", new Obj("(BarSize)"));
 		o.put("ChartDataPoint", new Obj("(ChartDataPoint)"));

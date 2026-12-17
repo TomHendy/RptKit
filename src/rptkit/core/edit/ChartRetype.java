@@ -20,9 +20,9 @@ import rptkit.core.model.Report;
  * What the SDK writes when the type changes (oracle: ChartStyle.Type through the SDK, to each type from charts of each
  * kind, vertical and horizontal):
  * - the definition record (289): the type's and the subtype's codes (Numeric, Gantt, Funnel and Gauge keep the old
- *   subtype's); a pie's or doughnut's settings 2 bytes longer at +6 (10 00), a 3D chart's 1 byte longer at +84 (01);
- *   tail +75, +77 and +87 cleared, and the pitch of the fonts the old and the new kind of chart keep none for; the rest
- *   kept, the direction (settings +4) with it;
+ *   subtype's); a pie's or doughnut's settings 2 bytes longer at +6 (the pie size of tail +21, 00), a 3D chart's 1
+ *   byte longer at +84 (01); tail +75, +77 and +87 cleared, and the pitch of the fonts the old and the new kind of
+ *   chart keep none for; the palette's colors 17..19; the rest kept, the direction (settings +4) with it;
  * - the template: the type's own (ChartFresh) with the subtype's and direction's records, the old chart's gauge (pie,
  *   doughnut, 3D, stock and gauge types), the old fonts' faces, sizes and colors, and the definition's settings, left
  *   undrawn; the saved data is dropped.
@@ -46,6 +46,8 @@ final class ChartRetype {
 	static final String DROPPED = "save: the report's saved data was not kept: a chart's new template is laid out from the saved data, "
 			+ "which is not done by RptKit. The report shows data again once it is refreshed in the designer or on the server";
 
+	static final List<String> ONE_WAY = Arrays.asList("Pie", "Doughnut", "3DRiser", "3DSurface", "Radar", "Stock", "Gauge", "Funnel");
+
 	static void set(Edit e, Report.Obj o) throws EditError {
 		if (e.doc.state.get("chart-retype") == e) return;
 		e.doc.state.put("chart-retype", e);
@@ -57,7 +59,10 @@ final class ChartRetype {
 		if (d == null || old == null) throw new EditError(e.label() + ": the chart has no template");
 		Obj st = ChartView.chartStyle(old, ChartView.def(d.body));
 		String curType = String.valueOf(st.get("Type")), curSub = String.valueOf(st.get("Subtype"));
-		boolean curVertical = Boolean.TRUE.equals(st.get("IsVertical"));
+		ChartView.Def cur = ChartView.def(d.body);
+		// a chart drawn one way only has its direction in the definition alone
+		boolean curVertical = ONE_WAY.contains(curType) && cur.settings + 4 < d.body.length ? d.body[cur.settings + 4] != 0
+				: Boolean.TRUE.equals(st.get("IsVertical"));
 		Object to = values.get("ChartStyle.Type"), so = values.get("ChartStyle.Subtype"), vo = values.get("ChartStyle.IsVertical");
 		String[] style = ChartNew.style(e, to, so, curType, false);
 		String type = style[0], sub = style[1];
@@ -75,12 +80,12 @@ final class ChartRetype {
 		int nCond = k294 == null ? 0 : k294.kids(229).size(), nData = k294 == null ? 0 : k294.kids(127).size();
 		boolean each = k294 != null && k294.body.length - k294.own >= 12 && Bytes.u16(k294.body, k294.body.length - 12) == 1;
 		boolean kept = family(type) != null && family(type) == family(curType);
-		if (!kept && (group || k294 == null))
-			throw new EditError(e.label() + ": a chart in the Group layout changed from a " + curType + " to a " + type
-					+ " chart is not possible in RptKit (use the Crystal Reports designer)");
 		if (type.equals("Gantt") && nCond == 2)
 			throw new EditError(e.label() + ": a Gantt chart drawn on two fields is not possible (a Gantt chart is drawn on one)");
 		byte[] fresh = same ? null : ChartFresh.template(type);
+		if (fresh == null && !kept && (group || k294 == null))
+			throw new EditError(e.label() + ": a chart in the Group layout changed from a " + curType + " to a " + type
+					+ " chart is not possible in RptKit (use the Crystal Reports designer)");
 		if (fresh != null) {
 			Tf3 tf = Tf3.read(fresh);
 			patch(tf, type, variant[0]);
@@ -88,6 +93,7 @@ final class ChartRetype {
 			if (type.equals("Gauge")) keep(tf, old, "GRAPH_TIMEAXIS");
 			if (ROUND_NAME.contains(type)) roundName(tf, old);
 			byte[] def = def289(d.body, type, variant[1], vertical);
+			palette(def, type);
 			if (sub == null && KEEPS_SUBTYPE.contains(type)) {
 				def = oldSubtype(def, d.body);
 				subtypeLook(tf, type, ChartView.def(def).subtype);
@@ -166,9 +172,14 @@ final class ChartRetype {
 	/** The types the SDK gives the old chart's subtype code when no subtype is asked for. */
 	static final List<String> KEEPS_SUBTYPE = Arrays.asList("Numeric", "Gantt", "Funnel", "Gauge");
 
+	/** An area chart's subtype codes as the SDK writes them when they are kept: 20..23 become 21, 22, 24 and 25. */
+	static final int[] AREA_KEPT = {21, 22, 24, 25};
+
 	static byte[] oldSubtype(byte[] def, byte[] old) {
 		int a = (def[1] & 0x80) != 0 ? 3 : 2, b = (old[1] & 0x80) != 0 ? 3 : 2;
-		return Bytes.cat(new byte[] {def[0]}, Arrays.copyOfRange(old, 1, b), Arrays.copyOfRange(def, a, def.length));
+		byte[] out = Bytes.cat(new byte[] {def[0]}, Arrays.copyOfRange(old, 1, b), Arrays.copyOfRange(def, a, def.length));
+		if (old[0] == 2 && out[1] >= 20 && out[1] <= 23) out[1] = (byte) AREA_KEPT[out[1] - 20];
+		return out;
 	}
 
 	/**
@@ -209,16 +220,17 @@ final class ChartRetype {
 	/** The types whose new template keeps the old chart's gauge (the SDK's retype); the others take the type's own. */
 	static final List<String> KEEPS_GAUGE = Arrays.asList("Pie", "Doughnut", "3DRiser", "3DSurface", "Stock", "Gauge");
 
-	/** The old chart's gauge records, and the bytes of two number formats the SDK copies with them (26..27, 446..456). */
+	/** The old chart's gauge records, and the bytes of three number formats the SDK copies with them (26..27, 162..179, 446..456). */
 	static void gauge(Tf3 into, Tf3 from) {
 		List<Tf3.Rec> a = gauges(into), b = gauges(from);
 		if (a.size() == b.size())
 			for (int i = 0; i < a.size(); i++)
 				if (a.get(i).id == b.get(i).id && a.get(i).data.length == b.get(i).data.length) a.get(i).data = b.get(i).data.clone();
-		for (String dest : new String[] {"DLOOK_ADVFORMATSUM", "Y1DATA_ADVFORMATDTXT"}) {
+		for (String dest : new String[] {"DLOOK_ADVFORMATSUM", "Y1DATA_ADVFORMATDTXT", "Y1DATA_ADVFORMAT"}) {
 			Tf3.Rec x = first(into, dest), y = first(from, dest);
 			if (x == null || y == null || x.id != y.id || x.data.length != y.data.length || x.data.length < 457) continue;
 			System.arraycopy(y.data, 26, x.data, 26, 2);
+			System.arraycopy(y.data, 162, x.data, 162, 18);
 			System.arraycopy(y.data, 446, x.data, 446, 11);
 		}
 	}
@@ -271,7 +283,7 @@ final class ChartRetype {
 	}
 
 	/** The types whose name the SDK writes over the old chart's name, leaving what is past it. */
-	static final List<String> ROUND_NAME = Arrays.asList("Pie", "Doughnut", "Gauge");
+	static final List<String> ROUND_NAME = Arrays.asList("Pie", "Doughnut", "3DRiser", "Gauge");
 
 	static void roundName(Tf3 into, Tf3 from) {
 		Tf3.Rec a = find(into, "LOOK_SZTYPE"), b = find(from, "LOOK_SZTYPE");
@@ -336,6 +348,15 @@ final class ChartRetype {
 	 * old type's extra bytes and with the new type's, the direction of a type drawn either way, the tail's flags
 	 * cleared.
 	 */
+	/** The palette's colors 17..19 in a chart of a type that keeps the gauge; another type's are the palette's filler. */
+	static final int[] ROUND_COLORS = {0x323db6, 0x91ce34, 0x597aff};
+
+	static void palette(byte[] def, String type) {
+		int p = ChartDraw.paletteAt(ChartView.def(def));
+		if (p >= 0 && Bytes.s32(def, p) >= 20 && p + 84 <= def.length)
+			for (int i = 17; i < 20; i++) Bytes.put32(def, p + 4 + 4 * i, KEEPS_GAUGE.contains(type) ? ROUND_COLORS[i - 17] : 0xd4a4b7);
+	}
+
 	static byte[] def289(byte[] b, String type, String changes, boolean vertical) {
 		ChartView.Def d = ChartView.def(b);
 		byte[] x = NewObjects.hex(ChartTemplates.DEF289.get(type));
@@ -346,9 +367,10 @@ final class ChartRetype {
 		}
 		byte[] head = Arrays.copyOf(x, ChartView.def(x).titleAt[0]);
 		byte[] set = Arrays.copyOfRange(b, d.settings, b.length);
+		byte[] size = d.pie() && set.length >= 8 ? Arrays.copyOfRange(set, 6, 8) : new byte[] {(byte) d.tail(21), 0};
 		if (d.pie()) set = Bytes.cat(Arrays.copyOf(set, 6), Arrays.copyOfRange(set, 8, set.length));
 		else if (d.type == 5 || d.type == 6) set = Bytes.cat(Arrays.copyOf(set, 84), Arrays.copyOfRange(set, 85, set.length));
-		if (type.equals("Pie") || type.equals("Doughnut")) set = Bytes.cat(Arrays.copyOf(set, 6), new byte[] {0x10, 0}, Arrays.copyOfRange(set, 6, set.length));
+		if (type.equals("Pie") || type.equals("Doughnut")) set = Bytes.cat(Arrays.copyOf(set, 6), size, Arrays.copyOfRange(set, 6, set.length));
 		else if (type.startsWith("3D")) set = Bytes.cat(Arrays.copyOf(set, 84), new byte[] {1}, Arrays.copyOfRange(set, 84, set.length));
 		if (FAMILIES.get(0).contains(type)) set[4] = (byte) (vertical ? 1 : 0);
 		byte[] out = Bytes.cat(head, Arrays.copyOfRange(b, d.titleAt[0], d.settings), set);

@@ -676,10 +676,12 @@ An existing chart, in the report or a subreport, takes a new type through its ob
 ```
 
 - `ChartStyle.Type`, `ChartStyle.Subtype` and `ChartStyle.IsVertical` take the values a new chart takes (see [New charts](#new-charts)). Without `Subtype`, the chart takes the type's first subtype, or keeps its own when the type stays. `IsVertical` alone turns a bar, line, area, numeric-axis or histogram chart; a pie or 3D chart is drawn one way only and stays as it is.
-- **In one family** (bar, line, area, numeric axis and histogram; pie and doughnut; 3D riser and 3D surface; XY scatter and bubble), the chart keeps its look: fonts, colors, legend, axes and titles. Only the type's own records change. A pie made a doughnut is drawn flat, as the designer draws it.
-- **Into another family**, the chart takes a new chart's template for that type, and keeps its series' colors and patterns, a hidden legend and which titles show. A 3D chart's legend is hidden, as the designer hides it. Its fonts, axes and layout are the new type's, with a warning (the designer carries the old ones over), and the saved data goes (see [Saved data](#saved-data)).
+- **A new type or subtype** is made as the Crystal Reports .NET SDK makes it. The chart takes the type's own template and keeps its fonts (faces, sizes and colors) and the Chart Expert's settings: titles, legend, axes, grid lines, colors and sizes. Template records set through `chart:` are not carried over. The saved data goes (see [Saved data](#saved-data)).
+- **`Numeric`, `Gauge`, `Gantt` and `Funnel`** keep the old chart's subtype when none is given, as the SDK does.
+- **`IsVertical` alone** keeps the chart's template and its look. Only the type's own records change.
+- **`Histogram`** is not made by the SDK. A bar, line, area or numeric-axis chart keeps its template. Any other chart takes a new histogram's template and keeps its series' colors and patterns, a hidden legend and which titles show, with a warning.
 - `chart:<name>` does not take `Type`: the edit fails and names `object:<name>`.
-- Not possible in RptKit: a chart in the Group layout made a type of another family, `UserDefined`, the `Stock` subtypes, a horizontal type the Chart Expert draws only upright, and a `Gantt` chart drawn on two fields. `Stock`, `Bubble` and `Gantt` draw nothing with one value: the edit warns.
+- Not possible in RptKit: a chart in the Group layout made a `Histogram` from a type outside the bar family, `UserDefined`, the `Stock` subtypes, a horizontal type the Chart Expert draws only upright, and a `Gantt` chart drawn on two fields. `Stock`, `Bubble` and `Gantt` draw nothing with one value: the edit warns.
 
 ## Chart templates
 
@@ -1025,7 +1027,7 @@ RptKit never reads the database and never draws a report: see a change in the Cr
   - a Flash object's data bindings.
 - **Charts:**
   - a new chart in the Group, Cross-Tab or OLAP layout, on a database field the report does not read yet, or a horizontal numeric-axis chart other than `NumericBar`;
-  - `Type` through `chart:` (it is `ChartStyle.Type` on `object:`); a Group-layout chart made a type of another family, `UserDefined`, the `Stock` subtypes and a `Gantt` chart on two fields; the template as a whole;
+  - `Type` through `chart:` (it is `ChartStyle.Type` on `object:`); a Group-layout chart made a `Histogram` from a type outside the bar family, `UserDefined`, the `Stock` subtypes and a `Gantt` chart on two fields; the template as a whole;
   - `chart:` properties other than the titles' `label` and `Visibility`, and in a report with saved records a title made to appear or go;
   - picture and texture fills, and highlights with a condition other than "is equal to";
   - the chart object's `Name` and the settings not listed under [Charts](#charts), and in a report with saved records its `Width`, `Height` and `Format.EnableSuppress`.

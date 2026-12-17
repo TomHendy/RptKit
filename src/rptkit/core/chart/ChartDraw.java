@@ -535,7 +535,7 @@ public final class ChartDraw {
 		return p;
 	}
 
-	static int paletteAt(ChartView.Def d) {
+	public static int paletteAt(ChartView.Def d) {
 		int q = ChartView.highlightsAt(d);
 		if (q < 0) return -1;
 		int h = ChartView.s32(d.b, q);
