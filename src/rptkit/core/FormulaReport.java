@@ -132,7 +132,10 @@ public final class FormulaReport {
 		for (Report.SqlExpression e : r.sqlExpressions) sql.put(e.name, Inspect.valueType(e.valueType));
 		m.put("sqlexpressions", sql);
 		List<Object> groups = new ArrayList<>();
-		for (Report.Group g : r.groups) groups.add(Inspect.fieldRef(r, g.field));
+		for (Report.Group g : r.groups) {
+			int c = LogicInspect.condition(r, g);
+			groups.add(Inspect.fieldRef(r, g.field) + (c < 0 ? "" : ", \"" + Report.Group.CONDITIONS[c] + "\""));
+		}
 		m.put("groups", groups);
 		List<Object> cfs = new ArrayList<>();
 		for (Report.CustomFunction f : r.customFunctions) {

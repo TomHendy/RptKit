@@ -31,8 +31,9 @@ public final class ObjectAddHandlers {
 	/**
 	 * EndSectionName of a line or box: the section it ends in (169 own [0..1], the section's print-order index). The
 	 * oracle refuses a section before the object's ("The specified BottomRightSection preceeds the TopLeftSection") and
-	 * an unknown one ("Report section not found."). Ending in its own section, it gets the size of its sides; ending in
-	 * another, the runtime writes width and height 0 (probes s3, s4, s9, pe1, pe2).
+	 * an unknown one ("Report section not found."). It gets the size of its sides, as the .NET runtime writes it (SDK
+	 * probes r3, r5..r7; the Java runtime wrote 0, 0 for one ending in another section, probes s3, s4, s9, pe1, pe2, and
+	 * the .NET engine draws such a box as its left side only).
 	 */
 	static final class EndSection implements Registry.ObjectProp {
 		@Override public boolean claims(Report.Obj o, Path p) {
@@ -43,13 +44,15 @@ public final class ObjectAddHandlers {
 			String n = Val.text(p, v);
 			Report.Section t = n == null ? null : Parts.section(e.scope(), n);
 			if (t == null) throw new EditError(e.label() + ": Report section not found.");
-			if (t.globalIndex < o.section.globalIndex) throw new EditError(e.label() + ": The specified BottomRightSection preceeds the TopLeftSection");
+			// a set that also moves the object checks against the section it moves to (the move takes this end)
+			Object sv = e.values().get("Section");
+			Report.Section start = sv instanceof String && Parts.section(e.scope(), (String) sv) != null ? Parts.section(e.scope(), (String) sv) : o.section;
+			if (t.globalIndex < start.globalIndex) throw new EditError(e.label() + ": The specified BottomRightSection preceeds the TopLeftSection");
 			Layered l = new Layered(o.rec.src);
 			l.setOwnOf(169, Placement.lineEnd(l.ownOf(169), t.globalIndex, null, null, null));
 			l.commit();
-			if (t == o.section) NewObjects.base158(o.rec.src, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
-			else {
-				NewObjects.base158(o.rec.src, 0, 0, null);
+			NewObjects.base158(o.rec.src, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
+			if (t != start) {
 				// the section it ends in grows to hold its bottom (probe s9: ReportFooterSection1 150 -> 200)
 				int[] th = NewObjects.heightCount(t.rec.src);
 				if (o.bottom > th[0]) NewObjects.setHeightCount(t.rec.src, o.bottom, null);
@@ -170,6 +173,11 @@ public final class ObjectAddHandlers {
 		case "flash":
 			g = FlashParts.group(e);
 			break;
+		case "subreport":
+			NewObjects.checkName(e);
+			SubreportImport.add(e, s, values);
+			e.change(e.label() + ": added");
+			return;
 		case "crosstab":
 			if (s.kind.equals("Detail") || s.kind.equals("PageHeader") || s.kind.equals("PageFooter"))
 				throw new EditError(e.label() + ": The CrossTab object may only be inserted in Group Sections or Report Headers and Footers");
@@ -180,6 +188,11 @@ public final class ObjectAddHandlers {
 		NewObjects.checkName(e);
 		NewObjects.fresh(g, kind.equals("field") && e.doc.model.fonts.isEmpty() ? 0 : 0x10);
 		NewObjects.base158(g.get(0), null, null, e.name);
+		if (SdkDefaults.on(e)) {
+			if (kind.equals("text")) SdkDefaults.text(g);
+			if (kind.equals("field") && fr.valueType != 14) SdkDefaults.field(g, fr.valueType, fr.kind == 2);
+			if (kind.equals("box")) SdkDefaults.box(g);
+		}
 		try {
 			if (fr != null && fr.needsRecord) NewObjects.addSpecialRecord(e, fr.specialCode);
 			// a database field the field block does not list yet: its 115 goes after the last one; the saved records,
@@ -211,6 +224,16 @@ public final class ObjectAddHandlers {
 		borderPlace(e, e.name);
 		NewObjects.fit(e, e.name);
 		lineDirection(e, e.name);
+		if (SdkDefaults.on(e) && kind.equals("line")) {
+			SdkDefaults.lineSide(Parts.object(e.scope(), e.name));
+			NewObjects.reload(e);
+		}
+		// the SDK adds a text with its alignment Default; the values set after the add do not change it
+		if (SdkDefaults.on(e) && kind.equals("text") && values.keySet().stream().noneMatch(k -> k.toLowerCase(java.util.Locale.ROOT).contains("alignment"))) {
+			Report.Obj t = Parts.object(e.scope(), e.name);
+			if (t != null) SdkDefaults.text(java.util.Collections.singletonList(Parts.kid(t.rec, 253)));
+			NewObjects.reload(e);
+		}
 		if (kind.equals("flash")) FlashParts.original(e, e.name);
 		if (fr != null && fr.kind == 1) staleFormula(e, e.scope(), fr.ref.substring(1));
 		e.change(e.label() + ": added");
@@ -499,8 +522,10 @@ public final class ObjectAddHandlers {
 			}
 			if (blob) BlobParts.copy(e, o, g);
 				if (flash) FlashParts.copy(e, o, g);
-			if (o.tag == 170) lineStyleSides(g.get(0) == null ? null : NewObjects.first(g, 237), o);
-			runtimeForm(g);
+			if (!SdkDefaults.on(e)) {
+				if (o.tag == 170) lineStyleSides(g.get(0) == null ? null : NewObjects.first(g, 237), o);
+				runtimeForm(g);
+			}
 			NewObjects.ownFormulas(e, r, g);
 			NewObjects.insertObject(e, s, g);
 		} catch (IOException x) {

@@ -81,7 +81,7 @@ final class GroupSortHandlers {
 			boolean other = false;
 			for (int i = 0; i < scope.summaries.size(); i++) {
 				Report.Summary x = scope.summaries.get(i);
-				if (x.owner != 1 || !LogicInspect.summaryText(scope, x).equalsIgnoreCase(f)) continue;
+				if (x.owner != 1 || !LogicInspect.names(scope, x, f)) continue;
 				if (x.group == gi) { s = i; break; }
 				other = true;
 			}

@@ -137,7 +137,7 @@ public final class Charts {
 
 	/** How far a definition record's later settings sit past a bar chart's (3D 1, pie and doughnut 2). */
 	public static int shiftOf(ChartView.Def d) {
-		return Math.max(0, d.b.length - d.settings - 264);
+		return d.pie() ? 2 : d.type == 5 || d.type == 6 ? 1 : 0;
 	}
 
 	/** The chart's definition record (289), decoded; null when it has none. */

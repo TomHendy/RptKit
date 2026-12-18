@@ -73,20 +73,19 @@ public final class ChartView {
 			}
 		}
 		d.settings = o;
-		// the two face names after the settings block
-		for (int st = o + 8; st < b.length - 8; st++) {
-			int n = s32(b, st);
-			if (n < 1 || n > 33 || st + 4 + n > b.length || b[st + 4 + n - 1] != 0) continue;
-			boolean ok = true;
-			for (int k = st + 4; k < st + 4 + n - 1; k++) if (b[k] < 32 || b[k] >= 127) { ok = false; break; }
-			if (!ok) continue;
-			int n2 = s32(b, st + 4 + n);
-			if (n2 < 1 || n2 > 33) continue;
-			int p = st + 4 + n + 4 + n2;
-			d.tail = p;
-			break;
-		}
+		// the two face names after the settings block: where the type's settings end, else the first that reads as two names
+		d.tail = faces(b, o + 110 + (d.pie() ? 2 : d.type == 5 || d.type == 6 ? 1 : 0));
+		for (int st = o + 8; d.tail < 0 && st < b.length - 8; st++) d.tail = faces(b, st);
 		return d;
+	}
+
+	/** Where the tail starts when two face names start at {@code st}; -1 when they do not. */
+	static int faces(byte[] b, int st) {
+		int n = s32(b, st);
+		if (n < 1 || n > 33 || st + 4 + n > b.length || b[st + 4 + n - 1] != 0) return -1;
+		for (int k = st + 4; k < st + 4 + n - 1; k++) if (b[k] < 32 || b[k] >= 127) return -1;
+		int n2 = s32(b, st + 4 + n);
+		return n2 < 1 || n2 > 33 ? -1 : st + 4 + n + 4 + n2;
 	}
 
 	// ---------------------------------------------------------------------------------------------- template look-up
@@ -143,18 +142,17 @@ public final class ChartView {
 	static String type(int g, int s, int defType) {
 		switch (g) {
 		case 18: case 25: return defType == 11 ? "numeric_x_bar" : "bar";
-		case 35: return "line";
-		case 17: return "surface";
-		case 38: return "pie";
-		case 36: return s == 6 ? "donut" : "pie";
-		case 0: case 10: return "3dbar";
-		case 16: return "3dsurface";
-		case 21: return "bubble";
-		case 42: return "scatter";
+		case 35: case 31: return "line";
+		case 17: case 24: return "surface";
+		case 36: case 38: return s == 6 ? "donut" : "pie";
+		case 0: case 5: case 9: case 10: return "3dbar";
+		case 7: case 8: case 16: return "3dsurface";
+		case 21: case 28: return "bubble";
+		case 32: case 42: return "scatter";
 		case 41: return "radar_line";
 		case 60: return "funnel";
 		case 59: return "gauge";
-		case 34: return "histogram";
+		case 30: case 34: return "histogram";
 		case 23: return "gantt_start_end";
 		case 37: return "stock_hl";
 		default: return "bar";
@@ -188,7 +186,7 @@ public final class ChartView {
 		v.put("root|3tf", "(chart template, " + templateSize + " bytes: rptkit inspect <report> template:<chart>)");
 		if (l.at.containsKey("LOOK_NINTRAGRPTHICK@#")) v.put("root|riserwidth", String.valueOf(100 - l.num("LOOK_NINTRAGRPTHICK@#", "Value", 0)));
 		int sub = l.num("LOOK_SUBTYPE@#", "Value", 2);
-		v.put("root|horizontalOrientation", String.valueOf(l.num("LOOK_NGRAPHTYPE@#", "Value", 18) == 25));
+		v.put("root|horizontalOrientation", String.valueOf(horizontal(l.num("LOOK_NGRAPHTYPE@#", "Value", 18))));
 		String bg = l.get("STDDRAW_COLORINSTREC@LOOK_AREACOLORS#1", "Color");
 		if (bg != null) v.put("root|bgcolor", "9999".equals(l.get("STDDRAW_COLORINSTREC@LOOK_AREACOLORS#1", "SpectrumBin")) ? "" : "0;[" + rgb(bg) + "]");
 		int[] grid = grids(l);
@@ -296,6 +294,15 @@ public final class ChartView {
 		for (int i = 0; i < t.length; i += 2) STYLE_TYPES.put(t[i], t[i + 1]);
 	}
 
+	/** The graph types drawn across: bars, areas, lines, histograms, scatters and bubbles. */
+	static boolean horizontal(int g) {
+		return g == 24 || g == 25 || g == 28 || g == 30 || g == 31 || g == 32;
+	}
+
+	/** The definition's types, which the SDK's ChartStyle.Type reads. */
+	static final String[] DEF_TYPES = {"bar", "line", "surface", "pie", "donut", "3dbar", "3dsurface", "scatter", "radar_line", "bubble",
+		"stock_hl", "numeric_x_bar", "gauge", "gantt_start_end", "funnel", "histogram"};
+
 	static String subtype(String type, int g, int s) {
 		switch (type) {
 		case "bar": return s == 1 ? "BarStacked" : s == 3 ? "BarPercent" : "Bar";
@@ -304,8 +311,8 @@ public final class ChartView {
 		case "surface": return s == 1 ? "AreaStacked" : s == 3 ? "AreaPercent" : "Area";
 		case "pie": return g == 36 ? "PieMultiple" : "Pie";
 		case "donut": return g == 36 ? "DoughnutMultiple" : "Doughnut";
-		case "3dbar": return g == 10 ? "ThreeDPyramid" : "ThreeDBar";
-		case "3dsurface": return "ThreeDSurface";
+		case "3dbar": return g == 10 ? "ThreeDPyramid" : g == 9 ? "ThreeDOctagon" : g == 5 ? "ThreeDCutCorners" : "ThreeDBar";
+		case "3dsurface": return g == 7 ? "ThreeDSurfaceHoneycomb" : g == 8 ? "ThreeDSurfaceWithSides" : "ThreeDSurface";
 		case "scatter": return "Scatter";
 		case "stock_hl": return "StockHighLow";
 		default: return STYLE_TYPES.getOrDefault(type, "Bar");
@@ -321,7 +328,7 @@ public final class ChartView {
 	public static Obj chartStyle(Tf3 t, Def d) {
 		Look l = new Look(t);
 		int g = l.num("LOOK_NGRAPHTYPE@#", "Value", 18), s = l.num("LOOK_SUBTYPE@#", "Value", 2);
-		String type = type(g, s, d == null ? 0 : d.type);
+		String type = d != null && d.type >= 0 && d.type < DEF_TYPES.length ? DEF_TYPES[d.type] : type(g, s, 0);
 		Obj o = new Obj("(ChartStyle)");
 		o.put("BarSize", new Obj("(BarSize)"));
 		o.put("ChartDataPoint", new Obj("(ChartDataPoint)"));
@@ -339,7 +346,7 @@ public final class ChartView {
 		o.put("EnableShowLegend", l.num("LOOK_BLEGENDWANTED@#", "Value", 0) == 1);
 		o.put("EnableShowMarkers", l.num("SERDEPLOOKCLASS_002@LOOK_VASERDEPLOOK#0", "DataLineType", 1) != 2);
 		o.put("GroupAxisGridLine", grid(grid[2], grid[3]));
-		o.put("IsVertical", g != 25);
+		o.put("IsVertical", !horizontal(g));
 		o.put("LegendLayout", new Obj("(LegendLayout)"));
 		o.put("LegendPosition", new Obj("(LegendPosition)"));
 		o.put("MarkerShape", new Obj("(MarkerShape)"));

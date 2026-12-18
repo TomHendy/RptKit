@@ -60,24 +60,23 @@ On Linux, `rptkit` compiles itself on its first run and again whenever a source 
 
 ## What it can change
 
-- **Objects:** text (with fields inside it), fields, field headings, lines, boxes, pictures, BLOB fields and Flash objects: their position, size, fonts, colors, borders, formats and suppression. They can be added, copied, moved to another section, renamed and removed; subreport objects can be copied and removed.
+- **Objects:** text (with fields inside it), fields, field headings, lines, boxes, pictures, BLOB fields and Flash objects: their position, size, fonts, colors, borders, formats and suppression. They can be added, copied, moved to another section (charts too), renamed and removed; subreports can be imported from a report file or made empty, and subreport objects copied and removed.
 - **Sections and areas:** height, name, order and their Section Expert settings. Sections can be added and removed.
 - **Formulas and selection:** formulas, custom functions, and the record, group and saved data selection formulas. Formulas, parameters and running totals can be renamed, and what uses them follows.
 - **Formatting formulas:** the designer's x+2 buttons, on objects, sections and areas.
-- **Report logic:** an existing parameter's settings and pick list, running totals, summaries, alerts, record sorts (added, removed, their direction), group sorts and Top N, a group's field and direction, groups in specified order with named groups, and hierarchical groups.
+- **Report logic:** parameters (added, removed, their settings and pick list), running totals, summaries, alerts, record sorts (added, removed, their direction), group sorts and Top N, a group's field, direction and date condition, groups in specified order with named groups, hierarchical groups, and adding and removing groups.
 - **Cross-tabs:** their style flags, rows' and columns' formats, and the objects in their cells.
-- **Charts:** new ones in the Chart Expert's Advanced layout; an existing Advanced-layout chart's fields and values, in a report or a subreport; color highlighting; titles and which show; single template records, such as one series' color; gradient fills; the Chart Expert settings that only the designer's chart record holds (data labels, legend position, label aliases and the like).
-- **Tables:** where a table is and its connection, new connection properties, new tables, views and commands with their fields given by hand, a table's fields as Verify Database sets them, joins, SQL Expressions and subreport links.
+- **Charts:** new ones in the Chart Expert's Advanced layout; an existing chart's type, subtype and direction; an existing Advanced-layout chart's fields and values, in a report or a subreport; color highlighting; titles and which show; single template records, such as one series' color; gradient fills; the Chart Expert settings that only the designer's chart record holds (data labels, legend position, label aliases and the like).
+- **Tables:** where a table is and its connection, new connection properties, new tables, views, commands and stored procedures with their fields and parameters given by hand, a command's SQL, a stored procedure's parameters, a table's fields as Verify Database sets them, joins, SQL Expressions and subreport links.
 - **Report settings:** report options, summary info, page setup and printer; the font table's families.
 
 Made in the designer, not by RptKit (API.md lists them all under "Limits"):
-- adding or removing groups and parameters, and a group's date settings;
 - dynamic and cascading pick lists;
 - new cross-tabs, and their rows, columns and summaries;
-- a chart's type, fonts, legend, axes and other properties, Group-layout charts, and picture fills;
-- new subreports, EMF pictures, OLE objects other than pictures, maps and OLAP grids;
-- a command's SQL, stored procedures, and anything read from the database;
-- the designer's guidelines (an object an edit moves off one is detached from it).
+- a chart's fonts, legend, axes and other properties, Group-layout charts (other than a type of the same family), and picture fills;
+- EMF pictures, OLE objects other than pictures, maps and OLAP grids;
+- new command parameters, and anything read from the database;
+- the designer's guidelines (an object an edit moves off one is detached from it, except in a report the designer saved).
 
 ## Saved data
 
@@ -86,6 +85,8 @@ RptKit never reads the database, so it cannot make a report's saved data again. 
 ## How saving works
 
 RptKit changes only the records an edit touches and writes every other part of the file back byte for byte: its form, its encryption and its compression. New records take the form Crystal Reports gives them.
+
+A report last saved by the Crystal Reports designer or the .NET SDK is saved as the .NET SDK saves it after the same edits. API.md, "Saving", lists what still differs.
 
 ## Status
 

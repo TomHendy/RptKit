@@ -24,6 +24,8 @@ final class EmbeddingOrder {
 	}
 
 	static void save(Doc doc, List<String> changes, List<String> warnings, List<String> errors) {
+		// the SDK keeps the numbers (oracle: exact/m rmpicture, Embedding 49 stays when 50 goes)
+		if (SdkSave.applies(doc)) return;
 		List<Report> all = new ArrayList<>();
 		all.add(doc.model);
 		all.addAll(doc.model.subreports);

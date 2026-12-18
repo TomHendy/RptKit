@@ -169,11 +169,25 @@ public final class SortHandlers {
 		int n = number(e, recs.size(), "group");
 		Map<String, Object> values = e.values();
 		List<String> keys = Edit.hashOrder(values.keySet());
+		if (values.containsKey(GroupDates.KEY) && !values.containsKey("ConditionField")) {
+			GroupDates.set(e, n, values.get(GroupDates.KEY));
+			Map<String, Object> rest = new java.util.LinkedHashMap<>(values);
+			rest.remove(GroupDates.KEY);
+			if (!rest.isEmpty()) {
+				Map<String, Object> j = new java.util.LinkedHashMap<>(e.json);
+				j.put("values", rest);
+				Edit sub = new Edit(e.doc, e.number, j, e.verb, e.target, e.scope, e.scopePrefix, e.kind, e.name);
+				group(sub);
+				e.warnings.addAll(sub.warnings);
+			}
+			e.change(e.label() + ": set " + String.join(", ", keys));
+			return;
+		}
 		if (values.containsKey("ConditionField")) {
 			for (String k : keys)
-				if (!k.equals("ConditionField") && !k.equals("Sort.Direction"))
+				if (!k.equals("ConditionField") && !k.equals("Sort.Direction") && !k.equals(GroupDates.KEY))
 					throw new EditError(e.label() + ": set " + k + " with ConditionField is not possible in RptKit (set them one edit at a time)");
-			regroup(e, n, values.get("ConditionField"));
+			regroup(e, n, values.get("ConditionField"), values.containsKey(GroupDates.KEY), values.get(GroupDates.KEY));
 			if (!values.containsKey("Sort.Direction")) {
 				e.change(e.label() + ": set " + String.join(", ", keys));
 				return;
@@ -215,7 +229,7 @@ public final class SortHandlers {
 			+ "again by RptKit. The report shows data again once it is refreshed in the designer or on the server";
 
 	/** A group's field, as the SDK changes it: a record sort on the new field goes, and the group's options stay. */
-	static void regroup(Edit e, int n, Object value) throws EditError {
+	static void regroup(Edit e, int n, Object value, boolean dated, Object date) throws EditError {
 		if (!(value instanceof String) || ((String) value).trim().isEmpty())
 			throw new EditError(e.label() + ": ConditionField: the field to group on, in formula form ({Table.Field}, {@Formula})");
 		String form = ((String) value).trim();
@@ -235,11 +249,26 @@ public final class SortHandlers {
 		boolean groupable = (f.kind == 0 || f.kind == 1 || f.kind == 10) && (f.valueType < 12 || f.valueType == 15);
 		if (groupable && f.kind == 1) groupable = rptkit.core.FormulaReport.symbols(scope).recurs(f.ref.substring(1));
 		if (!groupable) throw new EditError(e.label() + ": Cannot group on the given group condition field.");
-		if (f.ref.equals(gr.field)) return;
+		if (f.ref.equals(gr.field)) {
+			if (dated) GroupDates.set(e, n, date);
+			return;
+		}
 		NewObjects.FieldRef old = NewObjects.field(e, scope, "{" + gr.field + "}");
-		if (old != null && isDate(old.valueType) != isDate(f.valueType))
-			throw new EditError(e.label() + ": a date, time or date-time field groups by a date condition, which RptKit does not set; change the group between such a field and another in the Crystal Reports designer");
+		int code = 0;
+		if (dated) code = GroupDates.code(e, f.valueType, date);
+		else if (isDate(f.valueType)) {
+			// the condition stays when the new field takes it, else the new field's first (daily, by second)
+			int c = Report.Group.condition(old == null ? -1 : old.valueType, gr.dateCondition == 0 ? 0 : 6, gr.dateCondition);
+			if (c >= 0 && (f.valueType == 15 || f.valueType == 9 && c < 8 || f.valueType == 10 && c >= 8)) code = f.valueType == 10 ? c - 8 : c;
+		}
 		Map<String, String> before = compiles(e);
+		GroupRemoveHandlers.Uses used;
+		try {
+			used = GroupRemoveHandlers.uses(e, scope);
+		} catch (java.io.IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		java.util.Set<String> read = TableHandlers.readFields(e);
 		if (f.newDbField != null) {
 			NewObjects.addDbField(e, scope, f, false);
 			NewDbFields.added(e, f.ref);
@@ -254,13 +283,67 @@ public final class SortHandlers {
 		gr.field = f.ref;
 		gr.kind = f.kind;
 		gr.index = f.index;
+		gr.dateCondition = code;
 		group229(scope, n).src.setBody(gr.encode());
 		if (e.doc.hasSavedData()) e.doc.dropSavedDataAs(REGROUP);
+		FormulaHandlers.reload(e);
+		scope = e.scope();
+		f = NewObjects.field(e, scope, form);
+		order(scope, gr, f);
+		name121(scope, n - 1, GroupAddHandlers.lengths(scope, f));
+		rs.changed();
+		FormulaHandlers.reload(e);
+		if (f.kind == 1) GroupAddHandlers.use(e, f.ref.substring(1));
+		try {
+			GroupRemoveHandlers.prune(e, used);
+		} catch (java.io.IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
+		}
+		TableHandlers.pruneUnread(e, read);
 		FormulaHandlers.reload(e);
 		Map<String, String> after = compiles(e);
 		for (Map.Entry<String, String> x : after.entrySet())
 			if (!x.getValue().isEmpty() && "".equals(before.get(x.getKey())))
 				e.warn(e.label() + ": " + x.getKey() + " no longer compiles: " + x.getValue());
+	}
+
+	/** The group's hidden order formula ("@Group #n Order") on the new field, as the runtime writes it again. */
+	static void order(Report scope, GroupRecord gr, NewObjects.FieldRef f) {
+		if (gr.order.empty()) return;
+		String name = gr.order.name.replaceFirst("^@", "");
+		for (Report.Formula fo : scope.formulas) {
+			if (fo.kind == 0 || fo.rec == null || !fo.name.equals(name)) continue;
+			Layered l = new Layered(fo.rec.src);
+			int l118 = l.level(118);
+			if (l118 < 0) continue;
+			byte[] o118 = l.own(l118);
+			int q = 2;
+			for (int i = 0, k = Bytes.u16(o118, 0); i < k; i++) q += Bytes.strSize(o118, q) + 3;
+			q += Bytes.strSize(o118, q);
+			byte[] opts = java.util.Arrays.copyOfRange(o118, q, o118.length);
+			if (opts.length > 9) opts[9] = ChartNew.clockFlag(scope, f);
+			String dep = f.kind == 1 ? "@" + f.ref.replaceFirst("^@", "") : f.ref;
+			l.setOwn(l118, Bytes.cat(new byte[] {0, 1}, Bytes.str(dep), new byte[] {(byte) f.kind, (byte) (f.index >> 8), (byte) f.index},
+					Bytes.str("if IsNull ({" + dep + "})\r\nthen 2\r\nelse 2"), opts));
+			l.commit();
+		}
+	}
+
+	/** The group's name record (121) takes the length of a name on the new field: 113 own u16 characters, s32 bytes. */
+	static void name121(Report scope, int gi, int[] len) {
+		for (Rec k : scope.fieldBlock.kids) {
+			if (k.tag != 121) continue;
+			Layered l = new Layered(k.src);
+			byte[] own = l.own(0);
+			int l113 = l.level(113);
+			if (own.length < 3 || own[0] != 0 || Bytes.u16(own, 1) != gi || l113 < 0) continue;
+			byte[] t = Bytes.copy(l.own(l113));
+			int q = Bytes.strSize(t, 0);
+			Bytes.put16(t, q + 1, len[0]);
+			Bytes.put32(t, q + 3 + Bytes.strSize(t, q + 3), len[1]);
+			l.setOwn(l113, t);
+			l.commit();
+		}
 	}
 
 	static GroupRecord groupRecord(Edit e, Report scope, int n) throws EditError {

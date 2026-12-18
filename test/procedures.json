@@ -1,0 +1,6 @@
+[
+  {"add": "table:Sales", "kind": "procedure", "connection": "table:Orders", "values": {"Name": "sp_Sales", "QualifiedName": "sp_Sales",
+    "DataFields": [{"Name": "City", "Type": "xsd:string", "Length": 102}, {"Name": "Amount", "Type": "currency"}],
+    "Parameters": [{"Name": "@Country", "Type": "xsd:string", "Length": 102}]}},
+  {"set": "table:Sales", "values": {"Name": "sp_Sales2", "QualifiedName": "sp_Sales2", "Parameters": ["@Country", {"Name": "@Since", "Type": "xsd:dateTime"}]}}
+]

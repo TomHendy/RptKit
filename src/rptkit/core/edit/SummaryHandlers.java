@@ -237,7 +237,7 @@ final class SummaryHandlers {
 		Records rs = e.doc.contents(r);
 		// a string summary of a database field takes the field's length (oracle gs2 0054: 11 chars, 22 bytes)
 		int[] t = RunningTotalHandlers.type(e.scope(), s); // the model as it is now (a database field just added)
-		byte[] own113 = Bytes.cat(Bytes.str(""), new byte[] {(byte) t[0], (byte) (t[1] >> 8), (byte) t[1]}, Bytes.str(label(s)), int32(t[2]));
+		byte[] own113 = Bytes.cat(Bytes.str(""), new byte[] {(byte) t[0], (byte) (t[1] >> 8), (byte) t[1]}, Bytes.str(SdkDefaults.on(e) ? "" : label(s)), int32(t[2]));
 		byte[] own126 = Bytes.cat(new byte[] {(byte) s.op, 0, (byte) (s.nth >> 8), (byte) s.nth}, Bytes.str(s.f.ref),
 				new byte[] {(byte) s.f.kind, (byte) (s.f.index >> 8), (byte) s.f.index},
 				s.f2 == null ? Bytes.cat(Bytes.str(""), new byte[] {0, (byte) 0xff, (byte) 0xff})

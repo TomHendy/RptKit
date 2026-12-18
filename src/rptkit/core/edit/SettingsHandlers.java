@@ -337,8 +337,10 @@ public final class SettingsHandlers {
 				int bit = n.equals("EnableSaveDataWithReport") ? 2 : 1;
 				boolean on = (flags & bit) != 0;
 				if (on == (Boolean) v) continue;
-				if (bit == 2) throw new EditError(n + ": saving the data with the report is turned " + ((Boolean) v ? "on" : "off") + " only in the Crystal Reports designer");
-				Bytes.put32(o100.b, at100, (Boolean) v ? flags | 1 : flags & ~1);
+				if (bit == 2 && ((Boolean) v || !SdkSave.applies(e.doc)))
+					throw new EditError(n + ": saving the data with the report is turned " + ((Boolean) v ? "on" : "off") + " only in the Crystal Reports designer");
+				if (bit == 2) e.doc.discardData = true;
+				Bytes.put32(o100.b, at100, (Boolean) v ? flags | bit : flags & ~bit);
 			}
 			// the rest the runtime takes and does not save
 		}
@@ -437,6 +439,18 @@ public final class SettingsHandlers {
 		Rec holder = r5 != null ? r5 : r3;
 		Rec r7 = holder == null ? null : kid(holder, 7);
 		if (holder != null && holder.kids.size() > (r7 == null ? 0 : 1)) throw new EditError("this report's printer record holds more than its settings; set its print options in the Crystal Reports designer");
+		if (r7 != null && main.designerForm) {
+			// the SDK changes only the fields set (exact/s orient, margins)
+			byte[] b7 = devmodeSet(r7, diff);
+			o102.commit();
+			if (o398 != null) o398.commit();
+			if (b7 != null) {
+				Own o7 = new Own(r7);
+				o7.b = b7;
+				o7.commit();
+			}
+			return;
+		}
 		int[] dm = ReportSettings.devmode(r7);
 		byte[] formTail = new byte[0];
 		boolean form = false;

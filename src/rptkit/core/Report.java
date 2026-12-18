@@ -260,6 +260,23 @@ public final class Report {
 		return false;
 	}
 
+	/**
+	 * Adds a segment of plaintext after a prompts or blob part's last one, compressed at that one's level. It is stored
+	 * at the old end with length 0, the place an index (PromptManager's 365) gives it before encode moves it.
+	 */
+	public static Segment append(Part p, byte[] plain) {
+		Segment last = p.segments.get(p.segments.size() - 1);
+		Segment s = new Segment();
+		s.iv = last.iv;
+		s.zlib = new byte[0];
+		s.plain = plain;
+		s.orig = new byte[0];
+		int lv = last.level();
+		s.level = lv >= 0 ? lv : Zlib.headerLevel(last.zlib);
+		p.segments.add(s);
+		return s;
+	}
+
 	/** Decrypts (when key != null) and inflates the zlib stream at from..to; tslv: frame the plaintext as records. */
 	private static Segment segment(Crypto key, byte[] iv, byte[] b, int from, int to, boolean tslv) {
 		byte[] pt = key == null ? Arrays.copyOfRange(b, from, to) : key.decrypt(iv, b, from, to - from);

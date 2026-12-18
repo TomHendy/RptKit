@@ -67,8 +67,9 @@ public final class ObjectHandlers {
 			// the save sizes a line or box from its start (190) and end (169): Left, Top, Right and Bottom move it,
 			// Width and Height do not stay (oracle saves of Width, Height, Left, Top, Right on lines and boxes)
 			o = Parts.object(e.scope(), current);
-			// one that runs into another section keeps its size (the runtime writes 0, 0 for it: probes s8, s9, pe2)
-			if (Geometry.sameSection(o)) setBase(o, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
+			// one that runs into another section too: the .NET runtime writes its sides (the Java runtime wrote 0, 0,
+			// probes s8, s9, pe2; the .NET engine draws a box 0 wide as its left side only)
+			setBase(o, Math.abs(o.right - o.left), Math.abs(o.bottom - o.top), null);
 		}
 		if (o.tag == 170) {
 			o = Parts.object(e.scope(), current);
@@ -77,7 +78,9 @@ public final class ObjectHandlers {
 			Layered bl = new Layered(Parts.kid(o.rec, 237));
 			byte[] bf = bl.flat(236);
 			boolean vert = o.left == o.right && o.top != o.bottom;
-			if (vert) bf[2] = bf[0]; else bf[0] = bf[2];
+			if (SdkDefaults.on(e)) bf[vert ? 2 : 0] = 0;
+			else if (vert) bf[2] = bf[0];
+			else bf[0] = bf[2];
 			bl.setFlat(236, bf);
 			bl.commit();
 			// only vertical and horizontal lines (a line into another section runs down)
@@ -92,6 +95,8 @@ public final class ObjectHandlers {
 		// false or HorizontalAlignment Left, as they were)
 		Report.Obj after = Parts.object(e.scope(), current);
 		if (after != null && !java.util.Arrays.equals(before, bodies(after.rec))) Geometry.moved(after);
+		if (after != null && "Chart".equals(after.kind)) e.doc.state.put(SdkSave.MODIFIED + e.scope().storage + "\n" + after.name, Boolean.TRUE);
+		if (SdkDefaults.on(e)) ConditionHandlers.sdkOrder(e, ConditionHandlers.holders(Parts.object(e.scope(), current)));
 		e.change(e.label() + ": set " + String.join(", ", Edit.hashOrder(values.keySet())));
 	}
 
@@ -256,13 +261,13 @@ public final class ObjectHandlers {
 			case "Right": {
 				int x = twips(p, v);
 				setLineEnd(o, x, null, null);
-				if (sameSection(o)) setBase(o, Math.abs(x - o.left), null, null);
+				setBase(o, Math.abs(x - o.left), null, null);
 				break;
 			}
 			case "Bottom": {
 				int y = twips(p, v);
 				setLineEnd(o, null, y, null);
-				if (sameSection(o)) setBase(o, null, Math.abs(y - o.top), null);
+				setBase(o, null, Math.abs(y - o.top), null);
 				break;
 			}
 			case "EnableExtendToBottomOfSection":
@@ -523,7 +528,7 @@ public final class ObjectHandlers {
 				} else {
 					Tslv.Record f = fontOf(o, fc);
 					if (f == null) throw new EditError(e.label() + ": " + p + ": the object has no font record");
-					setFont(f, p, v, o.tag == 163);
+					setFont(f, p, v, o.tag == 163, SdkDefaults.on(e));
 				}
 			}
 		}
@@ -531,9 +536,10 @@ public final class ObjectHandlers {
 
 	/** 8: str name, u8 family, u8 pitch, u8 charset, u16 points, u8, u8 italic, u8, u8 underline, u8, u8 strikeout,
 	 *  u16 weight, s32 size in twentieths of a point. */
-	static void setFont(Tslv.Record f, Path p, Object v) throws EditError { setFont(f, p, v, false); }
+	static void setFont(Tslv.Record f, Path p, Object v, boolean designer) throws EditError { setFont(f, p, v, false, designer); }
 
-	static void setFont(Tslv.Record f, Path p, Object v, boolean sub) throws EditError {
+	/** designer: the SDK keeps a size of 12. */
+	static void setFont(Tslv.Record f, Path p, Object v, boolean sub, boolean designer) throws EditError {
 		byte[] b = f.body();
 		int n = Bytes.strSize(b, 0);
 		switch (p.last()) {
@@ -547,7 +553,7 @@ public final class ObjectHandlers {
 			if (s <= 0 || s > 1638) throw new EditError("The font size " + s + " is not valid.");
 			// the runtime stores a size of 12 as 10 (oracle: FontColor.Font.Size 12 reads back 10 on text and field
 			// objects and text elements; 12.5, 11, 14 are kept)
-			if (s == 12) s = 10;
+			if (s == 12 && !designer) s = 10;
 			// a subreport object's font size is whole points (oracle: 12.5 reads back 12)
 			if (sub) s = Math.floor(s);
 			Bytes.put16(b, n + 3, (int) Math.round(s));

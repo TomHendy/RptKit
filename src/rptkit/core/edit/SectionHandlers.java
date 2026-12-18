@@ -53,6 +53,10 @@ public final class SectionHandlers {
 			}
 			if (p.is("Name")) current = Val.text(p, values.get(k));
 		}
+		if (SdkDefaults.on(e)) {
+			Object now = kind.equals("section") ? Parts.section(e.scope(), current) : Parts.area(e.scope(), current);
+			if (now != null) ConditionHandlers.sdkOrder(e, java.util.Collections.singletonList(expertOf(now)));
+		}
 		e.change(e.label() + ": set " + String.join(", ", Edit.hashOrder(values.keySet())));
 	}
 

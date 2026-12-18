@@ -1,0 +1,7 @@
+[
+  {"add": "object:Sales", "kind": "chart", "section": "ReportHeaderSection1",
+   "values": {"Left": 720, "Top": 1200, "Width": 5000, "Height": 3000, "ChartStyle.TextOptions.Title": "Sales",
+              "ChartDefinition.ConditionFields": ["{Orders.Country}"], "ChartDefinition.DataFields": ["{Orders.Amount}"]}},
+  {"set": "object:Sales", "values": {"ChartStyle.Type": "Line", "ChartStyle.IsVertical": false}},
+  {"set": "object:Sales", "values": {"Section": "CountryHeaderSection1"}}
+]

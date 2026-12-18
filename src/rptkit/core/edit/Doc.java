@@ -22,11 +22,16 @@ public final class Doc {
 	private final Map<String, Records> contents = new HashMap<>();
 	/** Saved data dropped by an edit (the warning is given once). */
 	public boolean savedDataDropped;
+	/** EnableSaveDataWithReport was turned off: the save leaves the saved data out. */
+	public boolean discardData;
 	public final List<String> saveWarnings = new ArrayList<>();
 	/** The report as it was opened, for the rules on parameters without values (see {@link MissingValues}). */
 	MissingValues.AtOpen atOpen = new MissingValues.AtOpen();
 	/** The model as the report was opened. */
 	Report opened;
+	final long openedAt = System.currentTimeMillis();
+	/** The condition formulas this session added (designer files: the SDK places them on save). */
+	final java.util.Set<rptkit.core.Tslv.Record> newConditions = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
 	/** Work a feature does when the report is saved, after all the edits (as the runtime's save does). */
 	public interface SaveHook {

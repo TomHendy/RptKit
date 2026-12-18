@@ -4,7 +4,7 @@ RptKit reads and edits Crystal Reports `.rpt` files. Every part of a report is n
 
 RptKit is one Java program with no other parts: no Crystal Reports runtime, no jars, no network. It reads and writes the file itself. It never connects to a database and never draws a report: a change is checked by reading it back with `inspect`, and seen in the Crystal Reports designer or on the report server. What it cannot do is listed under [Limits](#limits); such an edit is an error that ends `(use the Crystal Reports designer)`, and nothing is written.
 
-Contents: [Conventions](#conventions) · [Commands](#commands) · [Targets](#targets) · [Property paths and values](#property-paths-and-values) · [set](#set) · [add](#add) · [remove](#remove) · [Condition formulas](#condition-formulas) · [Parameters](#parameters) · [Text objects](#text-objects) · [Running totals](#running-totals) · [Renaming](#renaming) · [Group sort and Top N](#group-sort-and-top-n) · [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups) · [Alerts](#alerts) · [Cross-tabs](#cross-tabs) · [Pictures and subreports](#pictures-and-subreports) · [Charts](#charts) · [Chart templates](#chart-templates) · [Tables and connections](#tables-and-connections) · [SQL Expressions](#sql-expressions) · [Fonts](#fonts) · [Sessions (serve)](#sessions-serve) · [Saving](#saving) · [Saved data](#saved-data) · [Checking formulas](#checking-formulas) · [Limits](#limits) · [Recipes](#recipes) · [Edit details](#edit-details) · [Looking inside the file](#looking-inside-the-file) · [Working method for agents](#working-method-for-agents)
+Contents: [Conventions](#conventions) · [Commands](#commands) · [Targets](#targets) · [Property paths and values](#property-paths-and-values) · [set](#set) · [add](#add) · [remove](#remove) · [Condition formulas](#condition-formulas) · [Parameters](#parameters) · [Text objects](#text-objects) · [Running totals](#running-totals) · [Renaming](#renaming) · [Group sort and Top N](#group-sort-and-top-n) · [Date groups](#date-groups) · [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups) · [Alerts](#alerts) · [Cross-tabs](#cross-tabs) · [Pictures and subreports](#pictures-and-subreports) · [Charts](#charts) · [Chart templates](#chart-templates) · [Tables and connections](#tables-and-connections) · [SQL Expressions](#sql-expressions) · [Fonts](#fonts) · [Sessions (serve)](#sessions-serve) · [Saving](#saving) · [Saved data](#saved-data) · [Checking formulas](#checking-formulas) · [Limits](#limits) · [Recipes](#recipes) · [Edit details](#edit-details) · [Looking inside the file](#looking-inside-the-file) · [Working method for agents](#working-method-for-agents)
 
 ## Conventions
 
@@ -141,7 +141,7 @@ An edit RptKit cannot make (see [Limits](#limits)) is an error that names it and
 
 ### new
 
-`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)), or start from an existing report that already has them. Groups and parameters cannot be added by RptKit (see [Limits](#limits)), so a report that needs them is better started from an existing report that has them, or set up in the designer first.
+`new` saves a new, blank report. It has five areas with one section each, `ReportHeaderSection1`, `PageHeaderSection1`, `DetailSection1`, `ReportFooterSection1` and `PageFooterSection1`, and no tables. It never overwrites a file. Build on it with `edit`: formulas, parameters, text, lines and boxes need no database. To report on data, add its tables with their connection and fields (see [Adding a table](#adding-a-table)) and group on them (see [add](#add)), or start from an existing report that already has them. Parameters are added with `add parameter` (see [Parameters](#parameters)).
 
 ### version
 
@@ -157,13 +157,13 @@ A target is `[subreport:<Name>/]<kind>[:<name>]`.
 | `section` | the section's name | ✓ | `Height`, `Name`, `Index`, `Format.*` | ✓ | ✓ |
 | `area` | the area's name | ✓ | `Name`, `Format.*` | | |
 | `formula` | its name, without `@` | ✓ | ✓ | ✓ | ✓ |
-| `parameter` | its name, without `?` | ✓ | ✓ (see [Parameters](#parameters)) | – | – |
+| `parameter` | its name, without `?` | ✓ | ✓ (see [Parameters](#parameters)) | ✓ | ✓ |
 | `runningtotal` | its name, without `#` | ✓ | ✓ | ✓ | ✓ |
 | `groupsort` | the group's number, from 1 | ✓ | ✓ (see [Group sort and Top N](#group-sort-and-top-n)) | | |
 | `alert` | its name | ✓ | ✓ | ✓ | ✓ |
 | `link` | its number, from 1 (joins between tables) | ✓ | ✓ | ✓ | ✓ |
 | `subreportlink` | `<subreport>/<number>`, from 1 (main report only; see [Subreport links](#subreport-links)) | ✓ | ✓ | ✓ | ✓ |
-| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | – | – |
+| `group` | its number, from 1 | ✓ | `ConditionField`, `Sort.Direction`, named groups, hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)) | ✓ (see [add](#add)) | ✓ (see [remove](#remove)) |
 | `sort` | its number, from 1 (record sorts); `add` takes the place the new one goes, or none for last | ✓ | `Direction` | ✓ | ✓ |
 | `summary` | its number, from 1 | ✓ | ✓ | ✓ | ✓ |
 | `selection` | `record` or `group` (`saveddata` can be read and set, but see [Saved data](#saved-data)) | ✓ (`Text`) | `Text` | | |
@@ -224,7 +224,7 @@ Paths seen most often:
 | text object | `Text` (all of it, as plain lines), `Paragraphs` (all of it, with formatting: see [Text objects](#text-objects)), `Paragraphs[i].ParagraphElements[j].Text`, `Paragraphs[i].FontColor.Font.*`, `Paragraphs[i].Alignment`, `Paragraphs[i].IndentAndSpacingFormat.*` |
 | picture | `PictureFormat.LeftCropping`, `.TopCropping`, `.RightCropping`, `.BottomCropping`, `GraphicLocationFormula` (see [Pictures and subreports](#pictures-and-subreports)) |
 | subreport object | `EnableOnDemand`, `OnDemandCaption`, `SuppressBlankSubreport`. Its links are `subreportlink:<subreport>/<n>`. |
-| field object | `FieldFormat.CommonFormat.EnableSystemDefault` (the designer's Use System Default Format: set it to `false`, or the number settings are not saved), `FieldFormat.NumericFormat.NDecimalPlaces`, `.RoundingFormat` (`Unit`, `Tenth`, `Hundredth`, `Thousandth`, ..., `Ten`, `Hundred`, `Thousand`, ...), `.NegativeFormat` (`NotNegative`, `LeadingMinus`, `TrailingMinus`, `Bracketed`), `.CurrencySymbol`, `.CurrencySymbolFormat` (`NoSymbol`, `FixedSymbol`, `FloatingSymbol`), `.CurrencyPosition`, `.ThousandsSeparator`, `.ThousandSymbol`, `.DecimalSymbol`, `.EnableUseLeadZero`, `.EnableSuppressIfZero`, `.ZeroValueString`, `.UseAccountingFormat`, `FieldFormat.CommonFormat.EnableSuppressIfDuplicated`. Date, time, text and boolean fields have `FieldFormat.DateFormat`, `.TimeFormat`, `.DateTimeFormat`, `.StringFormat` and `.BooleanFormat` instead; `inspect` shows the one a field has. |
+| field object | `DataSource` (the field it shows, in formula form), `FieldFormat.CommonFormat.EnableSystemDefault` (the designer's Use System Default Format: set it to `false`, or the number settings are not saved), `FieldFormat.NumericFormat.NDecimalPlaces`, `.RoundingFormat` (`Unit`, `Tenth`, `Hundredth`, `Thousandth`, ..., `Ten`, `Hundred`, `Thousand`, ...), `.NegativeFormat` (`NotNegative`, `LeadingMinus`, `TrailingMinus`, `Bracketed`), `.CurrencySymbol`, `.CurrencySymbolFormat` (`NoSymbol`, `FixedSymbol`, `FloatingSymbol`), `.CurrencyPosition`, `.ThousandsSeparator`, `.ThousandSymbol`, `.DecimalSymbol`, `.EnableUseLeadZero`, `.EnableSuppressIfZero`, `.ZeroValueString`, `.UseAccountingFormat`, `FieldFormat.CommonFormat.EnableSuppressIfDuplicated`. Date, time, text and boolean fields have `FieldFormat.DateFormat`, `.TimeFormat`, `.DateTimeFormat`, `.StringFormat` and `.BooleanFormat` instead; `inspect` shows the one a field has. |
 | line and box | `LineColor`, `LineStyle`, `LineThickness`, `Right` and `Bottom` (where it ends, in its end section), `EndSectionName`, `EnableExtendToBottomOfSection`; a box also has `FillColor`, `CornerEllipseWidth`, `CornerEllipseHeight` (rounded corners) and `AlwaysCloseBorder`. A line must stay horizontal or vertical: change `Top` and `Bottom` together for a horizontal line, `Left` and `Right` for a vertical one. |
 | section | `Height`, `Name`, `Index` (its place in its area, from 0) |
 | section `Format.` | `ConditionFormulas[...]`, `EnableSuppress`, `EnableSuppressIfBlank`, `EnableKeepTogether`, `EnableNewPageBefore`, `EnableNewPageAfter`, `EnableResetPageNumberAfter`, `EnablePrintAtBottomOfPage`, `EnableUnderlaySection`, `EnableRelativePositions`, `BackgroundColor`, `CssClass` |
@@ -233,7 +233,7 @@ Paths seen most often:
 | custom function | `Text`, `Syntax`, `FormulaNullTreatment` (`Exception`, `Default`), `LinkedURI`. `inspect` shows the setting the file holds. |
 | parameter | `Name` (renames it), `Type`, `Description` (the prompt text), `DefaultValues`, `MinimumValue`, `MaximumValue`, `InitialValues`, `AllowCustomCurrentValues`, `AllowMultiValue`, `AllowNullValue`, `ValueRangeKind` (`Discrete`, `Range`, `DiscreteAndRange`), `EditMask` (see [Parameters](#parameters)) |
 | running total | `Name` (renames it), `SummarizedField`, `Operation`, `EvaluateCondition`, `ResetCondition` (see [Running totals](#running-totals)) |
-| group | `ConditionField`, `Sort.Direction` (`AscendingOrder`, `DescendingOrder`, `NoSort`, `SpecifiedOrder`), `Options.SpecifiedValueFilters`, `Options.UnspecifiedValuesType`, `Options.UnspecifiedValuesName`, `Options.HierarchicalOptions.ParentIDField`, `Options.HierarchicalOptions.GroupIndent`. `inspect` also shows its `Options.DateCondition` and condition formulas, which only the designer changes. |
+| group | `ConditionField`, `Sort.Direction` (`AscendingOrder`, `DescendingOrder`, `NoSort`, `SpecifiedOrder`), `Options.SpecifiedValueFilters`, `Options.UnspecifiedValuesType`, `Options.UnspecifiedValuesName`, `Options.HierarchicalOptions.ParentIDField`, `Options.HierarchicalOptions.GroupIndent`, `Options.DateCondition` (see [Date groups](#date-groups)). `inspect` also shows its condition formulas, which only the designer changes. |
 | link | `SourceTableAlias`, `TargetTableAlias`, `JoinOperator` (`Inner`, `LeftOuter`, `RightOuter`, `FullOuter`), `EnforceJoin`, `FieldLinks` |
 | sort | `SortField` (on `add` only), `Direction` (`AscendingOrder`, `DescendingOrder`) |
 | summary | `SummarizedField`, `Operation` (`Sum`, `Average`, `Maximum`, `Minimum`, `Count`, `DistinctCount`, `Median`, `StandardDeviation`, `Variance`, ...), `OperationParameter`, `Group` |
@@ -251,14 +251,17 @@ By kind:
 
 - **object**
   - `Name` renames the object.
-  - `Section` moves a text, field, picture, Flash, BLOB field or subreport object to another section of its report: it goes last there, keeps `Left` and `Top`, and the section grows to hold it. A line, box, chart or cross-tab cannot be moved to another section.
+  - `Section` moves an object other than a cross-tab to another section of its report: it goes last there, keeps `Left` and `Top`, and the section grows to hold it.
+    - A line or box moves with both ends. One that ends in its own section ends in the new one; one that runs into another section keeps its end section, or takes the `EndSectionName` given in the same set. An end before the new section is refused.
+    - A chart goes to a report or group header or footer only. In a group's header or footer it draws that group's records; a Group-layout chart goes only above the group it is on. In a report with saved data, a chart that now draws other records is saved without the data, with a warning.
+    - A cross-tab is moved in the designer.
   - A chart object keeps its look; change the look with `chart:`.
 - **section:** only `Height`, `Name`, `Index` and `Format.<property>`. `Index` moves the section within its area: 0 is first. `Height` cannot go below what its objects reach.
 - **area:** only `Name` and `Format.<property>`.
 - **formula:** set `Text` to the whole formula. A formula that does not compile is kept, with a warning.
 - **formula, parameter, running total:** `Name` renames it, as the designer does (see [Renaming](#renaming)).
 - **selection:** only `Text`, the whole formula. `""` or `null` clears it.
-- **group:** `ConditionField` (the field it groups on), `Sort.Direction`, and its specified order and hierarchy: see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups). A group's date setting is the designer's.
+- **group:** `ConditionField` (the field it groups on), `Sort.Direction`, its specified order and hierarchy (see [Specified order and hierarchical groups](#specified-order-and-hierarchical-groups)), and on a date, time or date-time field `Options.DateCondition` (see [Date groups](#date-groups)).
 - **sort:** `add` with `SortField` and `Direction`, `remove`, and `set` `Direction`. A sort's field is set when it is added.
 - **summary:** fields by formula form (`{"SummarizedField": "{Orders.Amount}"}`), `Operation`, and `Group` by number.
 - **table:** see [Tables and connections](#tables-and-connections). `Alias` renames the table, and every formula, field, link and selection that names it follows.
@@ -275,14 +278,16 @@ By kind:
 | `runningtotal` | new or a copy | New: `values.SummarizedField` and `values.Operation`, and when it evaluates and resets (see [Running totals](#running-totals)). |
 | `alert` | new or a copy | `values.Condition` (a formula), `values.Message`, `values.MessageFormula`, `values.Enabled` (see [Alerts](#alerts)). A copy can come from a subreport: `"copy": "subreport:Usage/alert:Late"`. |
 | `link` | new or a copy | `values.SourceTableAlias`, `values.TargetTableAlias`, `values.JoinOperator`, `values.FieldLinks`. Both tables must already be in the report. |
+| `parameter` | new | `values.Type` (`xsd:string` by default) and the settings `set` takes but `Name` (see [Parameters](#parameters)), and `IsOptionalPrompt`. It goes last. |
 | `subreportlink` | new, `subreportlink:<subreport>` | `values.MainReportFieldName`, and `SubreportFieldName` or `LinkedParameterName` (see [Subreport links](#subreport-links)). It goes last. |
 | `customfunction` | new or a copy | Give `Text`, the whole function, and `Syntax` (`Crystal`, `Basic`). Main report only. |
 | `summary` | new | `values.SummarizedField`, `values.Operation`, and `values.Group` (a number; leave it out for a grand total). |
 | `sort` | new, `sort` (last) or `sort:<n>` (that place among the record sorts) | `values.SortField` (required) and `values.Direction` (`AscendingOrder` by default). |
-| `table` | new, or `"copy": "table:<other>"` | `"kind"`: `table` (a table or view, the default) or `command`. `values.DataFields` (the fields), `Name`, `QualifiedName`, a command's `CommandText`, and the connection: `"connection": "table:<other>"` or `values.ConnectionInfo` (see [Adding a table](#adding-a-table)). |
+| `group` | new, `group` (last, the innermost) or `group:<n>` (that place; the groups from there on move down a number) | `values.ConditionField` (required), `values.Sort.Direction` (`AscendingOrder`, the default, or `DescendingOrder`) and, on a date, time or date-time field, `values.Options.DateCondition` (see [Date groups](#date-groups)). Its other settings are set on `group:<n>` once it is added. |
+| `table` | new, or `"copy": "table:<other>"` | `"kind"`: `table` (a table or view, the default), `command` or `procedure`. `values.DataFields` (the fields), `Name`, `QualifiedName`, a command's `CommandText`, a stored procedure's `Parameters`, and the connection: `"connection": "table:<other>"` or `values.ConnectionInfo` (see [Adding a table](#adding-a-table)). |
 | `sqlexpression` | new or a copy | `values.Text` (the SQL), `values.Type` and `values.Length` (see [SQL Expressions](#sql-expressions)). |
 | `section` | new | `"area": "<area name>"` (required) and `"index"` (its place in the area, last by default). `Height` defaults to 288. Other `values` are `Format.*`. |
-| `object` | `"copy": "object:<other>"`, or `"kind"`: `field`, `text`, `fieldheading`, `box`, `line`, `chart`, `picture` or `flash` | `"section"` (required for a new object; a copy goes where the original is unless given). `values`: `Left`, `Top`, `Width`, `Height`, and anything `set` takes. `field`: `"Field": "{@total}"` (any field, summary, special field or group name field; a BLOB field becomes a picture, see [Pictures and subreports](#pictures-and-subreports)). `text`: `"Text": "line 1\nline 2"`, or `"Paragraphs"` for formatting inside the text (see [Text objects](#text-objects)). `fieldheading`: a field's heading, tied to the field object (or BLOB field object) named by `"FieldObjectName"`; its `Text` is the field's name unless given. New lines and boxes get a single line style. A line or box can end in another section with `EndSectionName`. `picture`, `flash`: `"file"` (see [Pictures and subreports](#pictures-and-subreports)). A copy of a subreport object is a subreport of its own: `"subreport"` names it. `chart`: see [New charts](#new-charts). New cross-tabs and subreports are the designer's. |
+| `object` | `"copy": "object:<other>"`, or `"kind"`: `field`, `text`, `fieldheading`, `box`, `line`, `chart`, `picture`, `flash` or `subreport` | `"section"` (required for a new object; a copy goes where the original is unless given). `values`: `Left`, `Top`, `Width`, `Height`, and anything `set` takes. `field`: `"Field": "{@total}"` (any field, summary, special field or group name field; a BLOB field becomes a picture, see [Pictures and subreports](#pictures-and-subreports)). `text`: `"Text": "line 1\nline 2"`, or `"Paragraphs"` for formatting inside the text (see [Text objects](#text-objects)). `fieldheading`: a field's heading, tied to the field object (or BLOB field object) named by `"FieldObjectName"`; its `Text` is the field's name unless given. New lines and boxes get a single line style. A line or box can end in another section with `EndSectionName`. `picture`, `flash`: `"file"` (see [Pictures and subreports](#pictures-and-subreports)). A copy of a subreport object is a subreport of its own: `"subreport"` names it. `chart`: see [New charts](#new-charts). `subreport`: a report file (`"file"`) as a new subreport, or an empty one without it, named by `"subreport"` (see [Pictures and subreports](#pictures-and-subreports)). New cross-tabs are the designer's. |
 
 A new object's name starts with a letter and holds only letters, digits and underscores (`Chart_2`, not `Chart 2` or `2Chart`); others are refused.
 
@@ -290,10 +295,14 @@ A copy comes from the same report or subreport as the target. Only an alert can 
 
 ## remove
 
-`{"remove": <target>}` removes an object, section, formula, running total, summary, record sort, alert, link, subreport link, custom function, table or SQL Expression. Parameters and groups are removed in the designer.
+`{"remove": <target>}` removes an object, section, formula, parameter, running total, summary, record sort, group, alert, link, subreport link, custom function, table or SQL Expression.
 - Removing a formula, running total or table also removes the field objects and summaries that show it. A warning lists what went with it, and names the formulas that no longer compile.
 - A formula that a condition formula, selection, sort, group, chart or text element uses cannot be removed: change what uses it first.
 - A section can only be removed while its area has another section. Its objects go with it.
+- Removing a group takes its header and footer with their objects, its summaries, its group name field, and the field objects and headings elsewhere that show them; the later groups move up a number. A running total that reset or was evaluated on the group no longer does, with a warning. A formula or condition formula that used one of its summaries or its name keeps its text but no longer compiles, as in the designer, and a warning names it. Formulas, summaries and database fields that only the group used are no longer read. The saved data goes, with a warning.
+- A group cannot be removed while a text shows one of its summaries or its name, while a chart or cross-tab outside it uses them, or while a later group has a Top N, group name or sort formula of its own, or is sorted by a summary.
+
+Adding a group gives it a header and a footer, named after its field as the designer names them (`{Orders.Country}` gets `CountryHeader` and `CountryFooter`, `CountryHeader1` when that is taken), with one empty section of 250 twips each (`CountryHeaderSection1`). Nothing is placed in them: add a field object of the group's name (`"Field": "GroupName ({Orders.Country})"`) or its summaries there. The groups from its place on move down a number, with their summaries, running totals and names. A record sort on the same field goes, as in the designer. A database field the report does not read yet is read from then on, and a formula grouped on is worked out with what it reads. The saved data goes, with a warning.
 
 ## Condition formulas
 
@@ -330,7 +339,7 @@ A wrong name is an error that lists the names that place has. A formula that doe
 
 ## Parameters
 
-A parameter is changed with `set`; adding and removing parameters is the designer's. Its values are given as JSON lists and values:
+A parameter is added with `add`, changed with `set` and removed with `remove`. Its values are given as JSON lists and values:
 
 ```json
 {"set": "parameter:Region", "values": {
@@ -345,7 +354,9 @@ A parameter is changed with `set`; adding and removing parameters is the designe
 - `InitialValues`, the values the prompt starts with, takes the same list, on number, currency, date, time and date-time parameters, one value unless `AllowMultiValue`.
 - `Name` renames it (see [Renaming](#renaming)).
 - `inspect` shows a time as a date-time on 1970-01-01.
-- Not possible in RptKit: limits on time and date-time parameters, a date limit set back to `null`, limits on a command's or stored procedure's parameter, initial values of string and Boolean parameters, `IsOptionalPrompt`, `DefaultValueSortOrder`, `DefaultValueDisplayType`, and dynamic or cascading pick lists. `inspect` shows them all, including `DynamicPickList`.
+- **A new parameter**, `{"add": "parameter:Since", "values": {"Type": "xsd:date", "Description": "Orders since", "IsOptionalPrompt": true}}`, takes `Type` (`xsd:string` when left out), `Description`, `AllowCustomCurrentValues` (`true` by default), `AllowMultiValue`, `AllowNullValue`, `ValueRangeKind`, `EditMask`, `IsOptionalPrompt` (taken only when it is added), `DefaultValues`, `MinimumValue`, `MaximumValue` and `InitialValues`. It goes last in its report's parameters and prompts, with a prompt group of its own (`Since Prompt Group`), as Crystal's runtime adds one. A name is refused when the report has a parameter of that name in any case ("The parameter field already exists."), when it is empty or has `{` or `}`; `ValueRangeKind` `DiscreteAndRange` needs `AllowMultiValue`. A new parameter has no value yet: see [Saved data](#saved-data) before a selection or object uses it.
+- **Removing a parameter** takes it and its prompt away; the prompt ids that follow are numbered again, and a report left without parameters loses its prompts. A parameter that a formula, condition formula, selection, field or text object, sort, group, summary or subreport link uses cannot be removed ("Field is in use", with what uses it), nor can a command's or stored procedure's parameter (a procedure's goes when it leaves its `Parameters`, see [Stored procedures](#stored-procedures)). Its saved value goes with the saved data.
+- Not possible in RptKit: limits on time and date-time parameters, a date limit set back to `null`, limits on a command's or stored procedure's parameter, initial values of string and Boolean parameters, `IsOptionalPrompt` once it is added, `DefaultValueSortOrder`, `DefaultValueDisplayType`, and dynamic or cascading pick lists. `inspect` shows them all, including `DynamicPickList`.
 
 ## Text objects
 
@@ -432,6 +443,22 @@ A running total is renamed the same way: `{"set": "runningtotal:RTotal0", "value
 | `WithTies` | `true` includes groups that tie with the last one |
 | `ConditionFormulas[Count]` | a formula for N |
 
+## Date groups
+
+A group on a date, time or date-time field prints a section for each day, week, month and so on: its `Options.DateCondition`, which `inspect` shows on such a group.
+
+```json
+{"set": "group:2", "values": {"Options.DateCondition": "Monthly"}}
+{"add": "group", "values": {"ConditionField": "{Orders.OrderDate}", "Options.DateCondition": "Quarterly"}}
+{"set": "group:1", "values": {"ConditionField": "{Orders.ShipDate}", "Options.DateCondition": "Weekly"}}
+```
+
+- The conditions: `Daily`, `Weekly`, `Biweekly`, `Semimonthly`, `Monthly`, `Quarterly`, `Semiannually`, `Annually` on date and date-time fields; `by Second`, `by Minute`, `by Hour`, `by AmPm` on time and date-time fields. Case and spaces do not matter, and a formula's spelling (`"by AMPM"`) is taken too. A new group starts at `Daily`, or `by Second` on a time field.
+- A group in specified order has no date condition (its named groups say what goes in each), nor does one on a field of another type.
+- With a new `ConditionField`, `Options.DateCondition` sets the new field's condition. Left out, the group keeps its condition when the new field takes it, and otherwise starts at the new field's first.
+- Summaries and group name fields on the group follow: the outline names them with the condition, `Sum ({Orders.Amount}, {Orders.OrderDate}, "monthly")`, `GroupName ({Orders.OrderDate}, "monthly")`, and a field given without it names the summary or name field of the group on that field. Formulas keep their text, as in the designer: one that names the old condition (`Sum ({x}, {Orders.OrderDate}, "daily")`) no longer compiles, with a warning; change it in the same edits.
+- The saved data goes, with a warning.
+
 ## Specified order and hierarchical groups
 
 The designer's Change Group Options: a group in specified order (named groups), and hierarchical grouping. Both are set on an existing `group:<n>`.
@@ -513,9 +540,9 @@ Its position, border and name are set as any object's (`Left`, `Top`, `Name`, `B
 - **A picture from a file or web address named per record** (the designer's Graphic Location): set the picture's `GraphicLocationFormula` to a formula that gives the path or URL, such as `"'C:\\Photos\\' & {Employee.ID} & '.jpg'"`, or `{"Text": ..., "Syntax": "Basic"}`. `null` or `""` removes it. The formula is checked as condition formulas are: one with an error, or one that does not give text, is kept with a warning. The picture inserted from `"file"` shows until the report is run. `Format.EnableCanGrow` keeps its value: set it to `true` to let the picture grow to each record's picture.
 - **A BLOB field** (a database image field) is added as a field: `{"add": "object:Photo1", "kind": "field", "values": {"Field": "{Employee.Photo}", ...}}` makes a BLOB field object, which shows each record's picture. It is an inch square unless `Width` and `Height` are given. The database is not opened: the object shows a placeholder until the report is refreshed. If the report's saved data does not hold the field, the save drops all the saved data, with a warning (see [Saved data](#saved-data)).
 - **A Flash object** is read from a Flash movie (`"file"`, a whole .swf file) and kept inside the report, with `"picture"`, an image file (PNG, JPEG, GIF, BMP or TIFF) shown where Flash cannot play. It is two inches square unless `Width` and `Height` are given. It can be copied, moved and removed, and its section grows to hold it. Its data bindings to report fields cannot be set.
-- **A new subreport**, imported from a report file or empty, is made in the designer. An existing subreport's parts are `subreport:<name>/...`; subreport names are told apart without regard to case.
+- **A new subreport** is a report file imported as the designer's Insert Subreport imports it: `{"add": "object:Usage", "kind": "subreport", "file": "usage.rpt", "section": "ReportFooterSection1"}`. Without `"file"` it is an empty subreport, as `new` makes a report. `"subreport"` names it (the object's name when left out). It has the file's tables, formulas, parameters, layout, charts and pictures, not its saved data. The file's page header and footer sections go last in the subreport's report header and footer, and its own subreports are left out, with a warning. The object is at the top left of its section, as wide as the section and as high as it, which grows to 760 twips (about half an inch) if it is lower, unless `values` say otherwise. Only the main report takes one. Its parts are then `subreport:<name>/...`, as any subreport's: its charts, for one, can be retyped or drawn on other fields. Subreport names are told apart without regard to case.
 - **A copy of a subreport object**, `{"add": "object:Usage2", "copy": "object:Subreport2", "subreport": "Usage2"}`, is a subreport of its own, named by `"subreport"` (the object's name when left out). It has the original's tables, formulas, layout, charts, parameters and links, and the original object's format. It goes where the original is unless `"section"` or `values` say otherwise. Editing the copy leaves the original as it was.
-- **Saved data:** a copy has no saved data of its own. When a report keeps its data and the copy is in a section that is not suppressed and does not show on demand, the data would have to be read again from the database, so the report is saved without its data, with a warning (see [Saved data](#saved-data)).
+- **Saved data:** a copy or a new subreport has no saved data of its own. When a report keeps its data and the subreport is in a section that is not suppressed and does not show on demand, its data would have to be read from the database, so the report is saved without its data, with a warning (see [Saved data](#saved-data)).
 - A subreport object can be removed (its subreport goes with it). Copies go only within the main report.
 
 ### Subreport links
@@ -548,7 +575,7 @@ A chart's look is in three places.
    - `"<region>|label"` is a title's text, on `root/title`, `root/subtitle`, `root/footnote`, `root/xaxis/title` and `root/yaxis/title`. It is at most 256 characters: a longer one is not applied, with a warning. A subtitle or footnote whose text the chart makes itself keeps that text in a report with saved records, and takes the label otherwise. In a report with saved records, a label that makes a title appear or go (empty to text, or text to empty) is refused, because the chart engine lays the chart out again.
    - `"<region>|Visibility"`: `"0"` hides a title and `"1"` shows it, on the same titles and on `root/yaxis2/title`. It sets the title's `LOOK_BSHOW*` template record, which the designer reads.
    - Every other property (fonts, the legend, gridlines, axis scales and number formats, automatic titles, stacking) is set in the designer, because the chart engine applies it.
-2. **Type**: `inspect` shows it. It is changed in the designer.
+2. **Type**: `inspect` shows it, and `object:<chart>` changes it (see [Changing a chart's type](#changing-a-charts-type)).
 3. **Template**: the chart engine's binary template, holding colours and lines. RptKit changes single records of it, `"Template:<record>"` (see [Chart templates](#chart-templates)), and fills (see [Fills](#fills)).
 
 ```json
@@ -593,7 +620,7 @@ The **designer settings** are the Chart Expert's settings that only the designer
 
 A designer setting is checked when the report is saved: an unknown value gives a warning, and that setting stays as it was. Check the `warning:` lines.
 
-The **chart object**, `object:<chart>`, takes `Left`, `Top`, `Width` and `Height`, the condition formulas `Format.ConditionFormulas[...]` and `Border.ConditionFormulas[...]`, and these settings: `Format.EnableKeepTogether`, `EnableCloseAtPageBreak`, `EnableRepeatOnHorizontalPages`, `ToolTipText`, `CssClass`, `HyperlinkType`, `HyperlinkText`, `EnableSuppress`; `Border.BackgroundColor`, `BorderColor`, `LeftLineStyle`, `RightLineStyle`, `TopLineStyle`, `BottomLineStyle`, `HasDropShadow`. `Border.HasDropShadow`, `TopLineStyle` and `BottomLineStyle` place the chart again so that its border fits in its section, and grow the section. Its `Name`, and in a report with saved records a new `Width`, `Height` or `Format.EnableSuppress`, are set in the designer (the chart engine draws the chart again).
+The **chart object**, `object:<chart>`, takes `Left`, `Top`, `Width`, `Height` and `Section` (see [set](#set)), the condition formulas `Format.ConditionFormulas[...]` and `Border.ConditionFormulas[...]`, and these settings: `Format.EnableKeepTogether`, `EnableCloseAtPageBreak`, `EnableRepeatOnHorizontalPages`, `ToolTipText`, `CssClass`, `HyperlinkType`, `HyperlinkText`, `EnableSuppress`; `Border.BackgroundColor`, `BorderColor`, `LeftLineStyle`, `RightLineStyle`, `TopLineStyle`, `BottomLineStyle`, `HasDropShadow`. `Border.HasDropShadow`, `TopLineStyle` and `BottomLineStyle` place the chart again so that its border fits in its section, and grow the section. Its `Name`, and in a report with saved records a new `Width`, `Height` or `Format.EnableSuppress`, are set in the designer (the chart engine draws the chart again).
 
 What a chart plots is in the chart object's `ChartDefinition`: values (`DataFields`), the fields it groups on (`Groups`) and `ChartType`. Inspect `object:<chart>` with depth 3 or more to see it. A value must be a number, or a `Count` or `DistinctCount` summary.
 
@@ -639,6 +666,22 @@ A new chart is added as the Chart Expert's Advanced layout makes one: its type, 
 - **What it starts with:** the legend on the right, large bars, Arial titles and labels (title 16 pt, axis titles 9 pt, labels and legend 8 pt; subtitle and footnote grey), and the type's default template. Titles are empty unless given: the designer's automatic titles are not made. The designer record's marker size and pie legend layout are `smallMarkers` and `amountLayout`. Set the rest afterwards, in the same edit list, through `chart:<name>` and `designer:<name>`.
 - **Saved data:** in a report with saved data, the saved data is left out, with a warning: the chart engine would draw the new chart from it (see [Saved data](#saved-data)).
 - **Reading it back:** `inspect` reads a new doughnut's `Subtype` back as `DoughnutMultiple`, while the file holds a regular doughnut.
+
+### Changing a chart's type
+
+An existing chart, in the report or a subreport, takes a new type through its object, as the Chart Expert's Type tab gives it:
+
+```json
+{"set": "subreport:Allocation/object:Graph1", "values": {"ChartStyle.Type": "Doughnut"}}
+```
+
+- `ChartStyle.Type`, `ChartStyle.Subtype` and `ChartStyle.IsVertical` take the values a new chart takes (see [New charts](#new-charts)). Without `Subtype`, the chart takes the type's first subtype, or keeps its own when the type stays. `IsVertical` alone turns a bar, line, area, numeric-axis or histogram chart; a pie or 3D chart is drawn one way only and stays as it is.
+- **A new type or subtype** is made as the Crystal Reports .NET SDK makes it. The chart takes the type's own template and keeps its fonts (faces, sizes and colors) and the Chart Expert's settings: titles, legend, axes, grid lines, colors and sizes. Template records set through `chart:` are not carried over. The saved data goes (see [Saved data](#saved-data)).
+- **`Numeric`, `Gauge`, `Gantt` and `Funnel`** keep the old chart's subtype when none is given, as the SDK does.
+- **`IsVertical` alone** keeps the chart's template and its look. Only the type's own records change.
+- **`Histogram`** is not made by the SDK. A bar, line, area or numeric-axis chart keeps its template. Any other chart takes a new histogram's template and keeps its series' colors and patterns, a hidden legend and which titles show, with a warning.
+- `chart:<name>` does not take `Type`: the edit fails and names `object:<name>`.
+- Not possible in RptKit: a chart in the Group layout made a `Histogram` from a type outside the bar family, `UserDefined`, the `Stock` subtypes, a horizontal type the Chart Expert draws only upright, and a `Gantt` chart drawn on two fields. `Stock`, `Bubble` and `Gantt` draw nothing with one value: the edit warns.
 
 ## Chart templates
 
@@ -721,11 +764,13 @@ Crystal Reports reads gradient fills back, and its chart engine's own export of 
 | `ConnectionInfo.Attributes[<name>]` | A connection property: `Server Name` (and `PreQEServerName`), `Server Type`, `Database DLL`, and the logon properties: `DSN`, `Database`, `UseDSNProperties` for ODBC; `Data Source`, `Initial Catalog`, `Provider` for OLE DB; and so on. `inspect table:<alias> 2` lists them. |
 | `Alias` | Renames the table in the report and in the formulas, fields, links and selections that use it. |
 | `DataFields` | The table's fields, given as a whole list, as the designer's Verify Database sets them (see [Fields](#fields-verify-database)). |
-
-A command's SQL (`CommandText`) is changed in the designer.
+| `CommandText` | A command's SQL, as the designer's Edit Command sets it. |
+| `Parameters` | A stored procedure's parameters, given as a whole list, as the procedure has them (see [Stored procedures](#stored-procedures)). |
 
 Rules:
-- Change `Alias` in an edit of its own, before any other change to that table.
+- Change `Alias` in an edit of its own, before any other change to that table, and `DataFields` in an edit of its own.
+- A stored procedure's `Name` and `QualifiedName` take its number, `;1`, when they are given without one.
+- `CommandText` is set on one command at a time, not on `table:*`. The parameters it names (`{?name}`) must be the command's own: a new command parameter is made in the designer. The command keeps its fields, so SQL that returns other columns needs a `DataFields` edit too. The saved data is left out.
 - Setting a connection property the connection does not have adds it, with a `(added)` note in the change line. `true` and `false` are stored as yes/no values, anything else as text.
 - A table keeps its fields unless `DataFields` is set.
 - One connection serves all the tables on it, in the main report and the subreports alike. A connection change must be the same for every table on it, or it is an error that names them. `table:*`, plus `subreport:<Name>/table:*` for each subreport, is the simple way to move them all.
@@ -740,7 +785,7 @@ Rules:
 
 ### Adding a table
 
-`{"add": "table:<alias>", ...}` adds a table, view or command (the designer's Database Expert). The database is not opened, so its fields are given:
+`{"add": "table:<alias>", ...}` adds a table, view, command or stored procedure (the designer's Database Expert). The database is not opened, so its fields are given:
 
 ```json
 [
@@ -751,17 +796,43 @@ Rules:
     "CommandText": "SELECT CustomerID, MAX(OrderDate) AS LastDate FROM Orders GROUP BY CustomerID",
     "DataFields": [{"Name": "CustomerID", "Type": "xsd:long"}, {"Name": "LastDate", "Type": "xsd:dateTime"}]}},
   {"add": "link", "values": {"SourceTableAlias": "Customers", "TargetTableAlias": "Payments", "JoinOperator": "LeftOuter",
-    "FieldLinks": [{"FromField": "{Customers.CustomerID}", "ToField": "{Payments.CustomerID}"}]}}
+    "FieldLinks": [{"FromField": "{Customers.CustomerID}", "ToField": "{Payments.CustomerID}"}]}},
+  {"add": "table:Sales", "kind": "procedure", "connection": "table:Customers", "values": {"Name": "sp_Sales", "QualifiedName": "Sales.dbo.sp_Sales",
+    "DataFields": [{"Name": "City", "Type": "xsd:string", "Length": 102}, {"Name": "Amount", "Type": "currency"}],
+    "Parameters": [{"Name": "@Country", "Type": "xsd:string", "Length": 102}, {"Name": "@Since", "Type": "xsd:dateTime"}]}}
 ]
 ```
 
 - The alias is the target's name. A table's `Name` defaults to the alias, and its `QualifiedName` to its `Name`. Give the `QualifiedName` in the form the report's other tables use (`Sales.dbo.Payments`): its qualifiers are taken from it.
 - A command is named `Command` in the database, as the designer names it, and needs `CommandText`.
+- A stored procedure's `Name` (the alias by default) and `QualifiedName` get its number, `;1`, when they lack one: `sp_Sales;1`. Its `Parameters` are listed under [Stored procedures](#stored-procedures); one it lacks has none.
 - `DataFields` is required for a new table (see [Fields](#fields-verify-database)).
 - The connection is, in order: the one of the table that `"connection": "table:<alias>"` names (`subreport:<Name>/table:<alias>` for one in a subreport); `values.ConnectionInfo`; the copied table's; or the report's first table's. A new table joins a connection of the report that has the same driver, server and database (main report and subreports alike), so a later connection change must name every table on it. It goes last on its connection.
 - `values.ConnectionInfo` makes a new connection: `{"UserName": "sa", "Attributes": {"Database DLL": "crdb_odbc.dll", "Server Type": "ODBC (RDO)", "Server Name": "ShopDSN", "DSN": "ShopDSN", "Database": "Shop", "UseDSNProperties": false}}`. Copy the attributes from `inspect table:<alias> 2` on a report that uses that kind of connection. This is how a table goes into a report made with `new`.
-- `"copy": "table:<other>"` copies a table with its fields and connection. `values` change the copy, so `DataFields` there keeps the copied fields' types and lengths for the names it lists. A command with parameters is copied only within its own report.
-- Removing a table takes its fields, its joins and what shows its fields (field objects and their headings, with warnings); the formulas that used it stop compiling, with a warning for each. A subreport link from one of its fields goes with the `Pm-` parameter it made and its selection clause; a link to a parameter the subreport had stops the removal.
+- `"copy": "table:<other>"` copies a table with its fields and connection. `values` change the copy, so `DataFields` there keeps the copied fields' types and lengths for the names it lists. A command with parameters is copied only within its own report. A stored procedure's copy keeps its parameters (set `Parameters` on it in a later edit); in another report, they are added to that report's parameters.
+- Removing a table takes its fields, its joins and what shows its fields (field objects and their headings, with warnings); the formulas that used it stop compiling, with a warning for each. A subreport link from one of its fields goes with the `Pm-` parameter it made and its selection clause; a link to a parameter the subreport had stops the removal. A stored procedure's or command's parameters go with it, unless another table of the report has a parameter of the same name; the formulas that used them stop compiling, with warnings.
+
+### Stored procedures
+
+A stored procedure's parameters are given by hand, as its fields are: `Parameters` on `add table` (with `"kind": "procedure"`) or `set table:<alias>`, as a whole list in the procedure's order. A parameter is `{"Name", "Type", "Length", "Unicode", "AllowNullValue"}`, or just its name when the procedure already has it:
+
+```json
+{"set": "table:Sales", "values": {"Name": "sp_Sales2", "QualifiedName": "Sales.dbo.sp_Sales2", "Parameters": [
+  "@Country",
+  {"Name": "@Since", "Type": "xsd:dateTime"},
+  {"Name": "@Region", "Type": "xsd:string", "Length": 42, "Unicode": true}
+]}}
+```
+
+- This is what the designer reads from the database when a procedure is moved to another (Set Datasource Location) or verified: a parameter not in the list is removed, a new one is added, one the procedure has keeps its settings unless they are given. The fields stay, so a procedure that returns other columns needs a `DataFields` edit of its own.
+- `Type` is a database type, as in `DataFields`: `xsd:long`, `xsd:short`, `xsd:decimal`, `currency`, `xsd:boolean`, `xsd:date`, `xsd:dateTime` or `xsd:string`. A string needs `Length`: in bytes, two for each character and two for the end (102 for a `varchar(50)`); `Unicode` is `true` for an `nvarchar`. Other types have a fixed length. A time parameter is refused: Crystal Reports does not add a procedure that has one.
+- Each parameter is also a report parameter of the same name, a `StoredProcedureParameter` (`inspect parameter:@Country`): every number type is a Number, and nulls are allowed unless `AllowNullValue` is `false`. Its prompt, default values and other settings are then set on `parameter:<name>`, as [Parameters](#parameters) says for a procedure's parameter.
+- Procedures and commands of a report or subreport that have a parameter of the same name share one report parameter, so its type must be the same. A name the report already uses for a parameter of its own is refused.
+- A removed parameter's report parameter goes when no other table has it; the formulas that used it stop compiling, with a warning for each. One that a subreport link sets is refused.
+- A `Type` that would make the report parameter another type (a Number made a String) is refused; a change between number types, or of `Length` or `Unicode`, is made.
+- `@RETURN_VALUE`, the procedure's return value, is not listed: every procedure has it.
+- One procedure at a time: `Parameters` cannot be set on `table:*`. `Alias` and `DataFields` cannot be set with it.
+- When the report reads the procedure, the saved data is left out.
 
 ### Fields (Verify Database)
 
@@ -819,17 +890,17 @@ Which font an object uses is set on the object: `FontColor.Font.Name`.
 
 ## Saved data
 
-A report can keep the data it was last run with (the designer's Save Data with Report). RptKit never reads the database, so it cannot make that data again. When an edit leaves the saved data out of date, the save leaves it out, with a warning that says why. The report keeps Save Data with Report and its connections as they were, and shows data again once it is refreshed in the designer or run on the server.
+A report can keep the data it was last run with (the designer's Save Data with Report). RptKit never reads the database, so it cannot make that data again. When an edit leaves the saved data out of date, the save leaves it out, with a warning that says why. The report keeps Save Data with Report and its connections as they were, and shows data again once it is refreshed in the designer or run on the server. Turning `EnableSaveDataWithReport` off (in a report the designer saved) leaves the saved data out with no warning.
 
 The saved data is kept through changes to layout and formatting, most formula, text and parameter changes, connection changes, adding fields, removing fields nothing uses, and a table, field or SQL Expression that nothing shows or uses yet. It is left out for:
 - what makes the report read a new table, field or SQL Expression (a field object, a formula that is shown, a link, a sort or group on it), and a new type for a field the report reads;
 - a formula the report uses that no longer compiles, or that uses itself, and a new type for a formula a subreport link is on;
 - `AllowMultiValue` on a parameter with current values, and a parameter without current values that an edit puts to use: in a selection, a field or text object (itself or through formulas), a formula a group, sort, summary or running total reads, or a condition formula ("Some parameters are missing values"). A name in a comment or a string does not count, nor does a formula nothing shows;
 - page header and footer sections taller than the page's printable height ("Page size overflow.");
-- joins that differ, at the save, from the report's joins as it was opened;
-- a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
+- joins that differ, at the save, from the report's joins as it was opened, a command's new SQL, and new `Parameters` on a stored procedure the report reads;
+- a group added or removed, or put on another field; a hierarchical group; named groups added or taken away, or another `UnspecifiedValuesType`; a group sort's change; a sort's or group's direction in a report with a chart;
 - a new chart, removing a chart or cross-tab, a change to a formula a chart or cross-tab uses, removing a formula the report shows, and removing a summary the saved totals hold (Crystal Reports works the saved totals out again for these, which RptKit cannot do);
-- a copied subreport in a section that shows, a new subreport link with `SubreportFieldName` (on some reports any new link), and removing a link whose parameter the subreport still uses;
+- a copied or new subreport in a section that shows, a new subreport link with `SubreportFieldName` (on some reports any new link), and removing a link whose parameter the subreport still uses;
 - a change of `EnableAsyncQuery`, `EnableUseCaseInsensitiveSQLData` or `EnableUseIndexForSpeed`, and of `EnableSelectDistinctRecords` where it is saved (an edit turned back before the save keeps the data);
 - an enabled alert whose formula has an error other than a syntax error (on most reports), or that uses a parameter without values.
 
@@ -882,7 +953,18 @@ RptKit writes the report file itself.
 - Before writing, the save checks the page: page header and footer sections taller than the page's printable height leave the saved data out ("Page size overflow."), as Crystal Reports does. See [Saved data](#saved-data) for the rest.
 - New records take the form Crystal Reports gives them.
 
-**Guidelines** are kept as they are, with the objects attached to them. An object an edit moves or resizes so that its attached edge, centre or baseline is no longer where it was is detached from that guideline, as the designer does when an object is dragged off one. Each detachment is listed as a change (`object Text1: detached from the guideline at x 8399, ...`). Guidelines cannot be inspected, added or removed through RptKit.
+**Reports the designer saved.** A report whose records are in the designer's form (one last saved by the Crystal Reports designer or the .NET SDK) is saved as the Crystal Reports .NET SDK 13.0.36.5040 saves it after the same edits, so the file matches the SDK's stream for stream:
+- the SDK's version entry, save stamps and summary information;
+- each formula's dependencies, string length and option bytes as the SDK works them out;
+- the database field list as the SDK keeps it. A formula the report uses when it is opened gets its dependencies and their fields. A formula an edit leaves unused loses its dependencies, and a field nothing reads then goes. Changing a text or field object puts the database fields only it shows at the end of the list, and its formulas keep no dependencies. A formula first used by an edit gets its dependencies;
+- picture storages keep their numbers, and objects stay on their guidelines;
+- a report last saved by Crystal Reports XI or earlier takes the SDK's form of its records, database session and prompts;
+- each chart's template as the SDK draws it on opening a report without saved data: the chart engine's sample values, the chart's series colors and its font sizes. A chart an edit changes also takes what the SDK writes into it: its size in its object's records and, from the Chart Expert's settings, the legend's place, a pie's legend layout and size, a transparent background and a 3D chart's view;
+- with `EnableSaveDataWithReport` turned off, the saved data is left out as the SDK leaves it out.
+
+What still differs from the SDK's file: values that change on every save (times, GUIDs, the editing time, bytes the SDK leaves uninitialized), printer settings that come from the printer driver, a chart's template where the SDK draws it from saved data (a report that keeps its saved data) or makes it again (a chart moved to another section or given another type), the fonts, axes and colors the SDK writes into the template of a chart an edit changes where they differ from the chart's settings (a chart RptKit added, say), a command's new SQL (the SDK moves the command to a connection of its own), and saved data a report keeps (the SDK writes it out again).
+
+**Guidelines** are kept as they are, with the objects attached to them. An object an edit moves or resizes so that its attached edge, centre or baseline is no longer where it was is detached from that guideline, as the designer does when an object is dragged off one. Each detachment is listed as a change (`object Text1: detached from the guideline at x 8399, ...`). A report the designer saved keeps the object attached, as the SDK does. Guidelines cannot be inspected, added or removed through RptKit.
 
 ## Checking formulas
 
@@ -911,12 +993,12 @@ The symbols file says what the formula may refer to. Every part is optional, and
 ```json
 {"fields": {"Orders.Amount": "xsd:decimal", "Customer.Name": "xsd:string", "Customer.Notes": "persistentMemo"},
  "formulas": [{"name": "total", "type": "xsd:decimal", "text": "Sum({Orders.Amount})", "syntax": "Crystal"}],
- "parameters": {"from": "xsd:date"}, "runningtotals": ["rt"], "sqlexpressions": [], "groups": ["{Customer.Name}"],
+ "parameters": {"from": "xsd:date"}, "runningtotals": ["rt"], "sqlexpressions": [], "groups": ["{Customer.Name}", "{Orders.Date}, \"monthly\""],
  "alerts": ["Overdue"], "customfunctions": [{"name": "Tax", "text": "Function (NumberVar x) x * 0.2"},
    {"name": "Twice", "syntax": "Basic", "text": "Function Twice(x As Number) As Number\n  Twice = x * 2\nEnd Function"}]}
 ```
 
-Types are as `inspect` shows them; a multi-value parameter is `"array:xsd:string"`. `formulas` (like the other parts) may also be a list of names or an object from name to type. With `groups`, a summary's group and `GroupName`'s field are checked; with `alerts`, the names given to `IsAlertEnabled`, `IsAlertTriggered` and `AlertMessage`. A memo field cannot be summarized. With a formula's `text`, a summary of it or `Previous` of it is checked: a formula that uses no database field cannot be summarized, and one worked out while printing (it uses a summary, a running total, `PageNumber`, `Previous`, `WhilePrintingRecords`, a shared variable, ...) can be neither summarized nor asked for its previous value. A custom function's `text` is checked when a formula calls it ("There is an error in this custom function.").
+Types are as `inspect` shows them; a multi-value parameter is `"array:xsd:string"`. `formulas` (like the other parts) may also be a list of names or an object from name to type. With `groups`, a summary's group and `GroupName`'s field are checked, and the condition after a date group's field (`Sum ({Orders.Amount}, {Orders.Date}, "monthly")`) when the group gives one; with `alerts`, the names given to `IsAlertEnabled`, `IsAlertTriggered` and `AlertMessage`. A memo field cannot be summarized. With a formula's `text`, a summary of it or `Previous` of it is checked: a formula that uses no database field cannot be summarized, and one worked out while printing (it uses a summary, a running total, `PageNumber`, `Previous`, `WhilePrintingRecords`, a shared variable, ...) can be neither summarized nor asked for its previous value. A custom function's `text` is checked when a formula calls it ("There is an error in this custom function.").
 
 Not checked, or not measured:
 - the formatting functions (`CurrentFieldValue`, `DefaultAttribute`) and the cross-tab functions are only allowed in a condition formula; their use there is not checked further, and a condition formula's value type is not checked (Crystal's check does not either);
@@ -930,30 +1012,29 @@ Not checked, or not measured:
 RptKit never reads the database and never draws a report: see a change in the Crystal Reports designer, or run it on the server. These are made in the designer; an edit that asks for one fails with an error ending `(use the Crystal Reports designer)`, and nothing is written.
 
 - **Report logic:**
-  - adding or removing groups and parameters;
-  - a group's date settings and condition formulas; a group's field in specified order or hierarchical grouping, or changed between a date, time or date-time field and another; a sort's field once it is added;
-  - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt`, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
+  - adding a group before, or removing a group before, one that has a Top N, group name or sort formula of its own or is sorted by a summary; removing a group that a text, chart or cross-tab elsewhere depends on;
+  - a group's condition formulas; a group's field in specified order or hierarchical grouping; a sort's field once it is added;
+  - a parameter's `DynamicPickList` (dynamic and cascading pick lists), `IsOptionalPrompt` once it is added, `DefaultValueSortOrder` and `DefaultValueDisplayType`; limits on time and date-time parameters and on a command's or stored procedure's parameter; a date limit set back to `null`; initial values of string and Boolean parameters, or more than one on a parameter that takes one; renaming a command's, stored procedure's or dynamic parameter;
   - a group sort on a summary the report does not have yet, or on another group's summary;
   - removing a running total that another running total's condition, a condition formula or a text object uses;
   - removing a formula that a condition formula, selection, sort, group, chart or text element uses; a new text that no longer reads the database for a formula a chart or cross-tab groups on.
 - **Objects:**
-  - a new subreport, imported from a report file or empty;
   - a copy into another report or subreport, and a copy of a chart, a cross-tab or a cross-tab's cell;
   - pictures from EMF files and from WMF files without a placeable header; OLE objects other than pictures (a Word document, a spreadsheet, a package);
   - maps and OLAP grids: RptKit does not read them either, and the outline leaves them out with a `note:`;
-  - moving a line, box, chart or cross-tab to another section; removing a per-record picture, or a section that holds one;
+  - moving a cross-tab to another section; removing a per-record picture, or a section that holds one;
   - a BLOB field inside a text; a group name field for a group with no group name record;
   - a Flash object's data bindings.
 - **Charts:**
   - a new chart in the Group, Cross-Tab or OLAP layout, on a database field the report does not read yet, or a horizontal numeric-axis chart other than `NumericBar`;
-  - `Type`, and the template as a whole;
+  - `Type` through `chart:` (it is `ChartStyle.Type` on `object:`); a Group-layout chart made a `Histogram` from a type outside the bar family, `UserDefined`, the `Stock` subtypes and a `Gantt` chart on two fields; the template as a whole;
   - `chart:` properties other than the titles' `label` and `Visibility`, and in a report with saved records a title made to appear or go;
   - picture and texture fills, and highlights with a condition other than "is equal to";
   - the chart object's `Name` and the settings not listed under [Charts](#charts), and in a report with saved records its `Width`, `Height` and `Format.EnableSuppress`.
 - **Cross-tabs:** see [Cross-tabs](#cross-tabs). Rows and columns cannot be in specified order or hierarchical.
-- **Tables:** a command's SQL (`CommandText`); stored procedures; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
-- **Report settings:** `EnableSaveDataWithReport`; `EnableSelectDistinctRecords` over a connection other than ODBC, JDBC or an OLE DB provider; `InitialReportPartName` in a report the designer saved; `DissociatePageSizeAndPrinterPaperSize` on a report with no page record; and, on a few reports, a settings record in a layout RptKit does not know (the error says so).
-- **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it (see [Saving](#saving)).
+- **Tables:** a new parameter in a command's SQL; a stored procedure's parameter made another report type (a Number made a String) and time parameters; indexes; the field removals refused under [Fields](#fields-verify-database) and the link changes refused under [Subreport links](#subreport-links).
+- **Report settings:** `EnableSaveDataWithReport` turned on, or turned off in a report the designer did not save; `EnableSelectDistinctRecords` over a connection other than ODBC, JDBC or an OLE DB provider; `InitialReportPartName` in a report the designer saved; `DissociatePageSizeAndPrinterPaperSize` on a report with no page record; and, on a few reports, a settings record in a layout RptKit does not know (the error says so).
+- **Guidelines** cannot be inspected, added, moved or removed. An object an edit moves off its guideline is detached from it, except in a report the designer saved (see [Saving](#saving)).
 - **Lists:** a list is changed item by item or, for the lists named under [Property paths and values](#property-paths-and-values), given whole. Other lists cannot be made longer.
 - **Database:** nothing is read from the database, so a new table's fields, a field's type and a SQL Expression's type are given by hand and not checked against it, and a field's precision is not set.
 - **Saved data** that an edit leaves out of date is left out of the saved report (see [Saved data](#saved-data)). Swapping the names of two constant formulas when one uses the other does this too.
@@ -1059,7 +1140,8 @@ What each kind of edit takes, in full. Everything here works in the main report 
 #### Objects, sections and areas (`set`)
 
 - **object:** `Name`, `Left`, `Top`, `Width`, `Height`; `Format.*` (suppress, alignment, keep together, close at page break, can grow, hyperlink, rotation, CSS class, tool tip, repeat on horizontal pages); `Border.*`; `FontColor.Color` and `FontColor.Font.*`; field formats (`FieldFormat.CommonFormat`, `NumericFormat`, `BooleanFormat`, `DateFormat`, `TimeFormat`, `DateTimeFormat`, `StringFormat`); lines and boxes (`Right`, `Bottom`, `EndSectionName`, `LineThickness`, `LineColor`, `LineStyle`, `FillColor`, corners, `EnableExtendToBottomOfSection`, `AlwaysCloseBorder`); text objects (`Text`, which also takes out the fields a text holds, leaving the formulas only they used as formulas nothing uses; `Paragraphs` as a whole, of text with paragraph and element settings, where neighbouring runs that read the same become one; `Paragraphs[i]` alignment, indents and spacing, reading order, font colour, `ParagraphElements[j].Text`, `.CharacterSpacing`, `.FontColor`), `EnableSuppressIfDuplicated`, `SuppressEmbeddedFieldBlankLines`, `MaxNumberOfLines`. `Left`, `Top`, `Right` and `Bottom` take any size up to 2147483647 twips.
-- **Section** moves a text, field, picture, Flash, BLOB field or subreport object to another section of its report: it goes last there, keeps `Left` and `Top`, leaves any guideline it was attached to, and the section grows to hold it. A group name field goes only to its group's header or footer, and a summary field not to a page header, page footer or detail section. A picture or Flash object of width or height 0 is refused.
+- **DataSource** changes the field a field object shows, as dropping a field on it does in the designer: the object keeps its name, place, font, border and formats (each type's formats are kept apart, so a number's settings come back if it shows a number again). Any field a new field object takes can be given; a database field the report does not read yet is read from then on. A summary field goes only where the summary can be (its group's header or footer, or the report header or footer), a group name field only to its group's sections, and a BLOB field needs a BLOB field object (remove the object and add one). The SDK refuses this change ("Cannot change the data source of field objects.").
+- **Section** moves an object other than a cross-tab to another section of its report: it goes last there, keeps `Left` and `Top`, leaves any guideline it was attached to, and the section grows to hold it. A line or box takes its end section with it (or `EndSectionName`); a chart goes to a report or group header or footer, and draws the records of its new section's group. A group name field goes only to its group's header or footer, and a summary field not to a page header, page footer or detail section. A picture or Flash object of width or height 0 is refused.
 - **section:** `Height` (not below what its objects reach), `Name`, `Format.*` (the Section Expert), and `Index` (see below).
 - **area:** `Name`, `Format.*`, a group's `EnableKeepGroupTogether` and `EnableRepeatGroupHeader`, the detail area's multiple columns.
 - **Condition formulas** on all of these: `<path>.ConditionFormulas[<name>]`, text or `{"Text", "Syntax": "Basic"}`; `null` or `""` removes one. A new one is named `-<hook>-<n>` and goes after the report's last formula.
@@ -1072,6 +1154,7 @@ What each kind of edit takes, in full. Everything here works in the main report 
 - **pictures:** `PictureFormat.LeftCropping`, `TopCropping`, `RightCropping`, `BottomCropping` (twips, not negative; the size stays), `GraphicLocationFormula` (a text formula, checked as condition formulas are; `null` or `""` removes it). A BLOB field object has neither.
 - **add object `flash`** from a Flash movie (`"file"`, a whole .swf file) with `"picture"` (a PNG, JPEG, GIF, BMP or TIFF file, kept as a 24-bit bitmap), two inches square unless `Width` and `Height` say otherwise. A movie of a header alone is refused. Removing and copying a Flash object take and give the movie and its picture too. It takes the settings of any object (`Left`, `Top`, `Width`, `Height`, `Format.*`, `Border.*`); it has no cropping or `GraphicLocationFormula`. Its `inspect` gives `SwfURL` as `null`.
 - **add object with `copy`:** a text, field, field heading, line, box, picture with an embedded image (the copy has an image of its own), Flash object or BLOB field object of the same report or subreport, into its own section or the one given; and a subreport object of the main report, which becomes a subreport of its own (`"subreport"` names it; its tables, formulas, layout, charts, pictures, Flash movies, parameters and prompts are the original's). A copy of a picture is not cropped. The copy gets condition formulas of its own (copies of the source's); a copied line or box lies in the one section it is put in.
+- **add object `subreport`:** the file's main report becomes `Subdocument <n>` (one more than the highest there is): its Contents, QESession, PromptManager, chart and BLOB streams and its pictures' embeddings, without its saved data, printer settings or subreports. Its page header and footer sections go last in its report header and footer areas, as `ReportHeaderSection<k>` and `ReportFooterSection<k>` (the first free k), and the page area pair goes. Its font records take the family and pitch the report already has for the face, the pictures in the moved sections have their scales worked out again, it is stamped as imported now, and its commands keep their GUIDs. Checked against the runtime's import of blank and grouped reports, a stored procedure with a parameter, page header and footer sections of their own names, pictures, a report with a subreport, and one file imported twice, into sections 220 to 1100 twips high; and run against a database, with charts in the subreport retyped and added.
 - **remove object:** text, field (its field headings go with it), field heading, line, box, a picture with an embedded image (the image goes with it), a BLOB field object, a Flash object, a chart, a cross-tab, and a subreport object of the main report (the subreport goes with it: its storage, its entry in the report's list and its parameters). The condition formulas that only the removed objects used go too, and the later ones are renumbered. A chart or cross-tab goes with the hidden order formulas and group name records of its fields, the summaries only it uses (a cross-tab's cells), the cross-tab's "No Summarized Fields" formula with the last cross-tab, and a chart's template. Removing a subreport whose link made a parameter that its formulas still use, and that has a link selecting on a formula, is refused.
 - **add object `chart`:** see [New charts](#new-charts). The chart gets the records Crystal Reports gives a new chart: the hidden order formula and group name record of each field, and the type's default template in a new `CHART` stream, whose number its designer record holds.
 - **add section** (`area`, optional `index`, `Height` and `Format.*` values; a section added without a name is named after its area, `<area>Section<n>`), **move section** (`set section:<name>` `Index`, from 0, within its area; one past the end or below 0 puts it last; charts and cross-tabs move with it) and **remove section** (with the objects it holds, the subreports, charts and cross-tabs among them, and the headings elsewhere of its fields; not the last of its area). A line or box that ended in it ends at the bottom of the section before it. When an area is left with one section, that section's new page before and after, reset page number after and print at bottom of page move to the area.
@@ -1082,12 +1165,15 @@ What each kind of edit takes, in full. Everything here works in the main report 
 - A new text of another type for a formula a Sum, Average (and the like) summary or running total is on turns it into a Count. Removing a formula also removes the summaries of it and the objects that show them (one warning lists them); a running total on it refuses the removal.
 - **selection:** `set selection:record`, `selection:group`, `selection:saveddata` `Text`. A database field the report does not read yet is read from then on.
 - **sort:<n>:** `Direction` (`AscendingOrder`, `DescendingOrder`). `add sort` (last) or `add sort:<n>` (in that place) takes `SortField` and `Direction` (ascending when left out); `remove sort:<n>`. A field already sorted on or grouped on gives "The sorting already exists"; a parameter, memo, BLOB, summary, running total, special field or a formula that is not worked out record by record gives "Cannot sort on the field." A database field the report does not read yet is read from then on.
-- **group:<n>:** `ConditionField` changes the field the group is on, keeping its sort, options and sections. A record sort on that field goes, as in the designer. It is refused on a parameter, memo, BLOB or a formula that is not worked out record by record ("Cannot group on the given group condition field."), on a group in specified order or hierarchical, and between a date, time or date-time field and another. Formulas that summarize or name the old group (`Sum ({x}, {old})`, `GroupName ({old})`) stop compiling, with a warning for each; change them to the new field first when a text object shows one (see the save below). The saved data goes. It also takes `Sort.Direction` (the same two, `NoSort` and `SpecifiedOrder`), the named groups (`Options.SpecifiedValueFilters`, whole or one by one, `Options.UnspecifiedValuesType`, `Options.UnspecifiedValuesName`) and hierarchical grouping (`Options.HierarchicalOptions.ParentIDField`, `.GroupIndent`, or `null`). The group's order formula is written again from its named groups.
+- **add group[:<n>]:** `ConditionField` and `Sort.Direction` (`AscendingOrder` or `DescendingOrder`), as the Group Expert adds one. It is refused on a parameter, memo, BLOB or a formula that is not worked out record by record ("Cannot group on the given group condition field."), on a field already grouped on ("The grouping already exists."), and before a group that has a Top N, group name or sort formula of its own, or is sorted by a summary.
+- **group:<n>:** `ConditionField` changes the field the group is on, keeping its sort, options and sections. A record sort on that field goes, as in the designer. It is refused on a parameter, memo, BLOB or a formula that is not worked out record by record ("Cannot group on the given group condition field."), and on a group in specified order or hierarchical. The group's order formula and name record are written again for the new field, a formula it no longer uses loses its dependencies, and a database field it no longer reads goes, as in the designer. Formulas that summarize or name the old group (`Sum ({x}, {old})`, `GroupName ({old})`) stop compiling, with a warning for each; change them to the new field first when a text object shows one (see the save below). The saved data goes. It also takes `Sort.Direction` (the same two, `NoSort` and `SpecifiedOrder`), the named groups (`Options.SpecifiedValueFilters`, whole or one by one, `Options.UnspecifiedValuesType`, `Options.UnspecifiedValuesName`) and hierarchical grouping (`Options.HierarchicalOptions.ParentIDField`, `.GroupIndent`, or `null`). The group's order formula is written again from its named groups.
+- **group:<n> `Options.DateCondition`:** the byte after the field's index in the group's 229: 0 (daily) to 11 (by AM/PM) on a date-time field, 0 to 7 on a date field, and from by second (0 to 3) on a time field. Nothing else changes: the summaries, name field and text elements name the group by number. Byte for byte what the runtime's GroupController.Modify writes.
 - **parameter:**
   - `Description`, `EditMask` and `AllowNullValue` (string parameters; on the others they are taken and change nothing), `AllowCustomCurrentValues`, `AllowMultiValue`, `ValueRangeKind`, `Name` (formula texts, dependencies, field objects and text elements follow).
   - `Type` (`xsd:decimal`, `currency`, `xsd:boolean`, `xsd:date`, `xsd:string`, `xsd:dateTime`, `xsd:time`). A date's initial values become the date at midnight, or midnight; a number's become text (`3.0`). Default values and limits the new type keeps are converted: a number's become text (`1.5`), a date, time or date-time keeps its date, its time or both (a time's date is 1970-01-01, a date's time midnight), the pick list keeps its order, and a limit not set stays unset. A type the default values, limits or current values cannot take is refused. The formulas that no longer compile lose their dependencies.
   - `DefaultValues` (number, currency, string, Boolean, date, time and date-time parameters; a date, time or date-time list is sorted by value), `MinimumValue` and `MaximumValue` (number, currency, string and date parameters, checked against each other, the default values and the current values), `InitialValues` (number, currency, date, time and date-time parameters; a `Description` is not kept).
   - Each changes both the parameter and its prompt. A command's or stored procedure's parameter takes no `MinimumValue` or `MaximumValue`, nor `DefaultValues` when its prompt spells its name otherwise than the command does.
+  - `add` writes the parameter record (over its field record), counts it in the field block, takes the id after every parameter id of the report and its subreports, and adds its Parameter MetaObject and prompt group to the PromptManager's three segments, making the PromptManager and its Contents index when the report has none; then sets the values as `set` does. `remove` refuses a parameter the save would find in use, takes the records and MetaObjects away, numbers the segments' ids again and drops an empty PromptManager. Both are byte for byte what the runtime's ParameterFieldController writes, but for the new GUIDs.
 - **summary:** `add` (with the field object that shows it, placed in the group's footer; a database field the report does not use yet joins its field list), `set` (`Operation`, `OperationParameter`, the fields, `Group`), `remove` (with the field objects and the group sort on it; the group goes back to ascending order).
 - **runningtotal:** `add` (also with `copy`), `set` (every property, conditions on a field, a group or a formula), `Name` (every formula, field object and summary that uses it follows), `remove` (with the field objects that show it and its condition formulas; the formulas that used it stop compiling, with a warning).
 - **groupsort:<n>:** `Direction`, `SortField` (the group's field, or a summary of this group), `NIndividualGroups`, `DiscardOthers`, `NotInTopBottomName`, `WithTies`, `PercentageValue` and `ConditionFormulas[Count]`, with range checks.
@@ -1096,14 +1182,14 @@ What each kind of edit takes, in full. Everything here works in the main report 
 
 #### Report settings and custom functions (main report)
 
-- **options:** every property `inspect options` lists. The file keeps the report options flags, `ZoomMode`, `SuppressPrintingIfNoRecords`, `ShowAllHeadersOnDrillDown`, `EnableSaveSummariesWithReport` and `InitialReportPartName`; the rest are taken and not saved, as Crystal Reports takes them. `EnableSelectDistinctRecords` is taken and not saved in a report that reads a command; in one that reads no table or only tables over ODBC, JDBC or an OLE DB provider, it is saved.
+- **options:** every property `inspect options` lists. The file keeps the report options flags, `ZoomMode`, `SuppressPrintingIfNoRecords`, `ShowAllHeadersOnDrillDown`, `EnableSaveSummariesWithReport` and `InitialReportPartName`; the rest are taken and not saved, as Crystal Reports takes them. In a report the designer saved, `EnableSaveDataWithReport` can be turned off: the save leaves the saved data out. `EnableSelectDistinctRecords` is taken and not saved in a report that reads a command; in one that reads no table or only tables over ODBC, JDBC or an OLE DB provider, it is saved.
 - **printoptions:** `PageMargins.Left`, `.Right`, `.Top`, `.Bottom`, `PaperSize`, `PaperOrientation`, `PrinterDuplex`, `DissociatePageSizeAndPrinterPaperSize`; `PaperSource`, `ContentWidth`, `ContentHeight`, `DriverName` and `PortName` are taken and not saved. A value equal to the current one changes nothing; any other one also writes the margins left to the printer as 360, the paper's length and width, and a named printer as no printer. Printer settings a designer saved with no printer stay where they are, and only the orientation, paper size and duplex set change in them. With no page record, `ContentWidth` and `ContentHeight` follow the paper size and orientation.
 - **summaryinfo:** `Title`, `Subject`, `Author`, `Keywords`, `Comments` (a number or `true` as its text, a list or object as its JSON text); `IsSavingWithPreview` is taken and not saved.
 - **customfunction:** `add` (`Text`, `Syntax`, `FormulaNullTreatment`, `LinkedURI`, `Version`; also with `copy` from another custom function), `set` (the same), `remove` (the formulas that call it stay as they are). `Version` is taken and not saved; `Connected` cannot be set, and `SQL` syntax is refused. A name uses letters, digits and the underscore, does not start with a digit, and is not a keyword, function or special field of the formula languages. A formula that calls one is checked against its text and parameters.
 
 #### Connections, locations, joins and subreport links
 
-- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, and the location (`Name`, `QualifiedName`). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
+- **table:** `set table:<alias>`, `table:*` and `subreport:<Name>/table:*`: `ConnectionInfo.Attributes[<name>]` (existing and new properties; `Server Name`, `PreQEServerName`, `Database DLL`, `Server Type` set the connection's own strings), `ConnectionInfo.UserName`, `ConnectionInfo.Password`, `Description`, the location (`Name`, `QualifiedName`), a command's `CommandText` (only its text changes in the file, so a service that logs on table by table still connects), and a stored procedure's `Parameters` (its parameter records, then the report parameters and prompts, as the runtime writes them when it adds the procedure; checked against the runtime's own adds and location changes, and run against a database). A connection is changed at the save, only when every table on it gets the same change. A password is listed as a change and never stored: a connection without a `Password` property gets one with no value.
 - **link:** `set link:<n>` (`JoinOperator`, `EnforceJoin`, `FieldLinks` as a list, `FieldLinks[i].LinkOperator`, `.FromField`, `.ToField`), `add link`, `remove link:<n>`. The joins are numbered lowest record id first. A field is taken by its name in the join's own table, and a `FieldLinks` list given keeps the join's other field links.
 - **subreportlink:** `add subreportlink:<subreport>` with `MainReportFieldName` (a formula, parameter or database field the main report reads), and `SubreportFieldName` (a formula, parameter or database field of the subreport; a field it does not read yet is read from then on) or `LinkedParameterName`; `remove subreportlink:<subreport>/<n>`; `set` `SubreportFieldName`. The `Pm-` parameter, its prompt, the link and the record selection are written as Crystal Reports writes them (a formula evaluated while printing is selected on in the group selection). Removing a link takes its clause out of the selection's top `And` chain; a clause inside an `Or` or `If` stays, and a selection that no longer compiles is left as it is, with a "still uses" warning.
 

@@ -1,0 +1,13 @@
+[
+  {"add": "table:Orders", "values": {"QualifiedName": "Shop.dbo.Orders",
+    "ConnectionInfo": {"Attributes": {"Database DLL": "crdb_odbc.dll", "Server Type": "ODBC (RDO)", "Server Name": "ShopDSN", "DSN": "ShopDSN", "Database": "Shop", "UseDSNProperties": false}},
+    "DataFields": [{"Name": "Country", "Type": "xsd:string", "Length": 102, "Unicode": true},
+                   {"Name": "City", "Type": "xsd:string", "Length": 102, "Unicode": true},
+                   {"Name": "Amount", "Type": "currency"},
+                   {"Name": "Ordered", "Type": "xsd:dateTime"}]}},
+  {"add": "object:Amount", "kind": "field", "section": "DetailSection1", "values": {"Field": "{Orders.Amount}", "Left": 720, "Top": 0, "Width": 2000, "Height": 240}},
+  {"add": "group", "values": {"ConditionField": "{Orders.City}", "Sort.Direction": "DescendingOrder"}},
+  {"add": "group:1", "values": {"ConditionField": "{Orders.Country}"}},
+  {"add": "group", "values": {"ConditionField": "{Orders.Ordered}", "Options.DateCondition": "Monthly"}},
+  {"set": "group:3", "values": {"Options.DateCondition": "Quarterly"}}
+]

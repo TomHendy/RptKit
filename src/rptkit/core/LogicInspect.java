@@ -34,12 +34,27 @@ public final class LogicInspect {
 	public static boolean twoFieldOp(int op) { return op == 10 || op == 11 || op == 12; }
 
 	/** A summary as the outline lists it and FormulaForm shows it. */
-	public static String summaryText(Report r, Report.Summary s) {
+	public static String summaryText(Report r, Report.Summary s) { return summaryText(r, s, true); }
+
+	/** Whether a text names the summary, with its group's date condition or without it, regardless of case and spaces. */
+	public static boolean names(Report r, Report.Summary s, String text) {
+		String t = squash(text);
+		return squash(summaryText(r, s, true)).equals(t) || squash(summaryText(r, s, false)).equals(t);
+	}
+
+	static String squash(String s) { return s.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT); }
+
+	static String summaryText(Report r, Report.Summary s, boolean condition) {
 		StringBuilder b = new StringBuilder(op(s.operation)).append(" (");
 		if (withParameter(s.operation)) b.append(s.nth).append(", ");
 		b.append(Inspect.fieldRef(r, s.field));
 		if (twoFieldOp(s.operation) && s.field2 != null && !s.field2.isEmpty()) b.append(", ").append(Inspect.fieldRef(r, s.field2));
-		if (s.group >= 0 && s.group < r.groups.size()) b.append(", ").append(Inspect.fieldRef(r, r.groups.get(s.group).field));
+		if (s.group >= 0 && s.group < r.groups.size()) {
+			Report.Group g = r.groups.get(s.group);
+			b.append(", ").append(Inspect.fieldRef(r, g.field));
+			int c = condition ? condition(r, g) : -1;
+			if (c >= 0) b.append(", \"").append(Report.Group.CONDITIONS[c]).append('"');
+		}
 		return b.append(")").toString();
 	}
 
@@ -227,7 +242,8 @@ public final class LogicInspect {
 		Obj o = new Obj("(Group)");
 		o.put("ConditionField", field(r, g.field));
 		o.put("GroupIndex", i);
-		Obj opt = new Obj(g.dateCondition != 0 || isDate(r, g.field) ? "(DateGroupOptions)" : g.direction == 3 ? "(SpecifiedGroupOptions)" : "(GroupOptions)");
+		int dc = condition(r, g);
+		Obj opt = new Obj(dc >= 0 ? "(DateGroupOptions)" : g.direction == 3 ? "(SpecifiedGroupOptions)" : "(GroupOptions)");
 		java.util.Map<String, Object> cf = new LinkedHashMap<>();
 		if (g.record != null) {
 			String t = formulaText(r, g.record.nameFormula);
@@ -236,7 +252,7 @@ public final class LogicInspect {
 			if (t != null) cf.put("SortDirection", t);
 		}
 		opt.put("ConditionFormulas", cf);
-		if (g.dateCondition != 0 || isDate(r, g.field)) opt.put("DateCondition", dateCondition(g.dateCondition));
+		if (dc >= 0) opt.put("DateCondition", DATE_CONDITIONS[dc]);
 		boolean hier = g.record != null && g.record.hierarchical != 0;
 		if (hier) {
 			Obj h = new Obj("(GroupHierarchicalOptions)");
@@ -311,7 +327,11 @@ public final class LogicInspect {
 	static final String[] DATE_CONDITIONS = {"Daily", "Weekly", "Biweekly", "Semimonthly", "Monthly", "Quarterly", "Semiannually", "Annually",
 			"by Second", "by Minute", "by Hour", "by AmPm"};
 
-	static String dateCondition(int c) { return c >= 0 && c < DATE_CONDITIONS.length ? DATE_CONDITIONS[c] : "Daily"; }
+	/** A group's date condition (0 daily to 11 by AM/PM), or -1 when it is not on a date, time or date-time. */
+	public static int condition(Report r, Report.Group g) {
+		int c = g.condition();
+		return c < 0 && isDate(r, g.field) ? 0 : c;
+	}
 
 	/** A slot's formula text: the 119 its index names, else the one of that name. */
 	static String formulaText(Report r, rptkit.core.model.GroupRecord.Slot s) {

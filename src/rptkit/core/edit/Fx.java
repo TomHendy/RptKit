@@ -94,6 +94,7 @@ final class Fx {
 		if (f[1]) c.flags[5] = 1;
 		if (f[2]) c.flags[7] = 1;
 		if (f[3]) c.flags[9] = 1;
+		if (r.comparesStrings()) c.flags[11] = 1;
 		if (c.valueType == 11 && !f[0] && !f[1] && !f[2]) {
 			int n = constantLength(scope, text, basic, 0);
 			// the length is at most 255; the bytes are not capped (oracle: a 2,500-character literal is 255/5002)
@@ -103,9 +104,34 @@ final class Fx {
 	}
 
 	static FormulaChecker.Result check(Report scope, String text, boolean basic, FormulaChecker.Context ctx) {
+		return checked(scope, text, basic, ctx).result;
+	}
+
+	/** The symbols a formula is checked with. */
+	static rptkit.core.formula.Symbols symbols(Report scope, String text, boolean basic, FormulaChecker.Context ctx) {
+		return checked(scope, text, basic, ctx, null).symbols;
+	}
+
+	/** The symbols, with the value types (table.field in lower case) of fields the report's lists do not type. */
+	static rptkit.core.formula.Symbols symbols(Report scope, String text, boolean basic, FormulaChecker.Context ctx, Map<String, int[]> types) {
+		return checked(scope, text, basic, ctx, types).symbols;
+	}
+
+	static final class Checked {
+		FormulaChecker.Result result;
+		rptkit.core.formula.Symbols symbols;
+	}
+
+	static Checked checked(Report scope, String text, boolean basic, FormulaChecker.Context ctx) {
+		return checked(scope, text, basic, ctx, null);
+	}
+
+	static Checked checked(Report scope, String text, boolean basic, FormulaChecker.Context ctx, Map<String, int[]> types) {
 		FormulaChecker.Syntax syn = basic ? FormulaChecker.Syntax.BASIC : FormulaChecker.Syntax.CRYSTAL;
 		Map<String, Object> m = FormulaReport.symbolsMap(scope);
-		FormulaChecker.Result r = FormulaChecker.check(text, syn, ctx, rptkit.core.formula.Symbols.fromJson(rptkit.core.Json.write(m)));
+		Checked out = new Checked();
+		out.symbols = rptkit.core.formula.Symbols.fromJson(rptkit.core.Json.write(m));
+		FormulaChecker.Result r = FormulaChecker.check(text, syn, ctx, out.symbols);
 		// a field the tables do not list (a command's fields, which the model does not know): its type from the report's
 		// field list (115), by name, so a number stays a number (oracle: JournalEntry {Lines.FCCredit} + 1)
 		@SuppressWarnings("unchecked")
@@ -131,8 +157,23 @@ final class Fx {
 				break;
 			}
 		}
-		if (added) r = FormulaChecker.check(text, syn, ctx, rptkit.core.formula.Symbols.fromJson(rptkit.core.Json.write(m)));
-		return r;
+		if (types != null)
+			for (String f : r.references().get("fields")) {
+				int[] t = types.get(f.toLowerCase(java.util.Locale.ROOT));
+				if (t == null) continue;
+				String key = null;
+				for (String k : fields.keySet()) if (k.equalsIgnoreCase(f)) key = k;
+				if (key != null && !String.valueOf(fields.get(key)).startsWith("type")) continue;
+				if (key != null) fields.remove(key);
+				fields.put(f, rptkit.core.Inspect.valueType(t[0]));
+				added = true;
+			}
+		if (added) {
+			out.symbols = rptkit.core.formula.Symbols.fromJson(rptkit.core.Json.write(m));
+			r = FormulaChecker.check(text, syn, ctx, out.symbols);
+		}
+		out.result = r;
+		return out;
 	}
 
 	/** The words of the runtime's message for a formula that does not compile (the edit's warning and the save's). */
@@ -250,6 +291,48 @@ final class Fx {
 				}
 			}
 		}
+	}
+
+	static final Pattern SPECIAL_DEP = Pattern.compile("(?i)\\b(RecordNumber|PageNumber|GroupNumber|TotalPageCount)\\b");
+
+	/** Designer files: the SDK also lists the print-state special fields (kind 3), and lists all in the order the text first names them. */
+	static void sdkDeps(Report scope, String text, List<Object[]> deps) {
+		String plain = blankStrings(stripComments(text)).toLowerCase(Locale.ROOT);
+		Matcher m = SPECIAL_DEP.matcher(plain);
+		Set<Integer> seen = new HashSet<>();
+		Map<Object[], Integer> at = new java.util.IdentityHashMap<>();
+		while (m.find()) {
+			int code = -1;
+			for (int i = 0; i < NewObjects.SPECIAL_NAMES.length; i++) if (NewObjects.SPECIAL_NAMES[i].equalsIgnoreCase(m.group(1))) code = i;
+			int idx = -1;
+			for (int i = 0; i < scope.specials.size(); i++) if (scope.specials.get(i).code == code) { idx = i; break; }
+			if (code < 0 || idx < 0 || !seen.add(code)) continue;
+			Object[] d = {NewObjects.SPECIAL_DISPLAY[code], 3, idx};
+			deps.add(d);
+			at.put(d, m.start());
+		}
+		for (Object[] d : deps) {
+			if (at.containsKey(d)) continue;
+			int k = (Integer) d[1];
+			String n = ((String) d[0]).toLowerCase(Locale.ROOT);
+			int p = k == 0 || k == 1 || k == 5 || k == 9 ? plain.indexOf("{" + n + "}") : -1;
+			at.put(d, p < 0 ? Integer.MAX_VALUE : p);
+		}
+		deps.sort((x, y) -> Integer.compare(at.get(x), at.get(y)));
+	}
+
+	/** The text with the inside of its string literals blanked. */
+	static String blankStrings(String t) {
+		StringBuilder b = new StringBuilder(t);
+		char q = 0;
+		for (int i = 0; i < b.length(); i++) {
+			char ch = b.charAt(i);
+			if (q != 0) {
+				if (ch == q) q = 0;
+				else b.setCharAt(i, ' ');
+			} else if (ch == '"' || ch == '\'') q = ch;
+		}
+		return b.toString();
 	}
 
 	static final Map<String, String> SUMMARY_PREFIX = Map.of("sum", "Sum", "average", "Avg", "count", "Count", "maximum", "Max", "minimum", "Min");
@@ -429,11 +512,14 @@ final class Fx {
 	static Compiled write(Report scope, Tslv.Record rec119, String text, boolean basic, boolean defaultNulls, int kind, FormulaChecker.Context ctx,
 			boolean used, boolean evaluate) {
 		Compiled c = compile(scope, text, basic, ctx);
+		// designer files (the SDK): an unused formula keeps its flags, a constant string its length
+		boolean sdk = scope.designerForm;
+		if (sdk && used && c.ok) sdkDeps(scope, text, c.deps);
 		if (!used && c.ok) {
 			c.deps.clear();
-			java.util.Arrays.fill(c.flags, (byte) 0);
+			if (!sdk) java.util.Arrays.fill(c.flags, (byte) 0);
 		}
-		if ((!used || !evaluate) && c.ok && c.valueType == 11) { c.length = 255; c.bytes = 131070; }
+		if (!sdk && (!used || !evaluate) && c.ok && c.valueType == 11) { c.length = 255; c.bytes = 131070; }
 		Layered l = new Layered(rec119);
 		int l118 = l.level(118), l113 = l.level(113);
 		byte[] opt = new byte[20];
@@ -444,6 +530,7 @@ final class Fx {
 			// the flags of what it uses
 			if (kind == 1) opt[3] = 1;
 			if (c.ok) deps.addAll(c.deps);
+			if (sdk && kind == 1 && c.ok) opt[11] = c.flags[11];
 			// the group selection keeps the option bytes it had (oracle: "true" and "1 +" on 3 balance sheet, c3)
 			if (kind != 1) {
 				byte[] old = options(l.own(l118));
@@ -452,6 +539,7 @@ final class Fx {
 		} else if (c.ok) {
 			deps.addAll(c.deps);
 			for (int i : new int[] {3, 5, 7, 9}) opt[i] = c.flags[i];
+			if (sdk) opt[11] = c.flags[11];
 		}
 		if (basic) opt[16] = 1;
 		if (defaultNulls) opt[17] = 1;

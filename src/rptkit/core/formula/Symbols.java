@@ -72,7 +72,12 @@ public final class Symbols {
         Object g = m.get("groups");
         if (g instanceof List) {
             s.groups = new ArrayList<>();
-            for (Object x : (List<?>) g) s.groups.add(norm(strip(String.valueOf(x))));
+            for (Object x : (List<?>) g) {
+                // a date group names its condition after the field: {Orders.Date}, "monthly"
+                java.util.regex.Matcher dm = DATED.matcher(String.valueOf(x));
+                if (dm.matches()) s.groups.add(norm(strip(dm.group(1))) + "\n" + norm(dm.group(2)));
+                else s.groups.add(norm(strip(String.valueOf(x))));
+            }
         }
         Object al = m.get("alerts");
         if (al instanceof List) {
@@ -238,8 +243,18 @@ public final class Symbols {
         return groups != null;
     }
 
-    boolean isGroup(String form) {
-        return groups != null && groups.contains(norm(nameOf(form)));
+    static final java.util.regex.Pattern DATED = java.util.regex.Pattern.compile("\\s*(\\{[^}]*\\})\\s*,\\s*\"([^\"]*)\"\\s*");
+
+    /** Whether a group is on the field, with the date condition given (null: any). */
+    boolean isGroup(String form, String condition) {
+        if (groups == null) return false;
+        String f = norm(nameOf(form));
+        for (String x : groups) {
+            int nl = x.indexOf('\n');
+            if (!(nl < 0 ? x : x.substring(0, nl)).equals(f)) continue;
+            if (condition == null || nl < 0 || x.substring(nl + 1).equals(norm(condition))) return true;
+        }
+        return false;
     }
 
     /** Whether the alert names are known; and whether one is the name of an alert. */

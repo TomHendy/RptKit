@@ -64,6 +64,16 @@ final class ChartParts {
 				}
 			}
 		}
+		// the group name fields the object's groups name ("Group #61 Name", kind 4, the index among the 121s): a chart's
+		// 121 counts its N from 0, so its number need not be the one in the order formula's name
+		Set<Integer> named = new HashSet<>();
+		for (Rec g : g229)
+			for (int[] at : Refs.names(g.body)) {
+				byte[] b = g.body;
+				int q = at[0] + 4 + at[1];
+				if (q + 3 <= b.length && (b[q] & 0xff) == 4) named.add(Bytes.u16(b, q + 1));
+				else if (q + 4 <= b.length && b[q] == 0 && (b[q + 1] & 0xff) == 4) named.add(Bytes.u16(b, q + 2));
+			}
 		Charts.Chart c = chart ? Charts.find(r, o.name) : null;
 		String stream = c == null ? null : c.streamPath;
 		// the summaries the object's records name (a cross-tab's cells)
@@ -93,7 +103,7 @@ final class ChartParts {
 			FormulaHandlers.reload(e);
 			// group name records
 			Report now = e.scope();
-			if (!numbers.isEmpty() && now.fieldBlock != null) {
+			if ((!numbers.isEmpty() || !named.isEmpty()) && now.fieldBlock != null) {
 				Records rs = e.doc.contents(now);
 				int gone = 0, index = 0;
 				List<Integer> removed = new ArrayList<>();
@@ -102,7 +112,7 @@ final class ChartParts {
 					int at = k.own;
 					int kind = at < k.body.length ? k.body[at] & 0xff : -1;
 					int n = at + 3 <= k.body.length ? (k.body[at + 1] & 0xff) << 8 | (k.body[at + 2] & 0xff) : -1;
-					if (kind >= 1 && kind <= 3 && numbers.contains(n)) {
+					if (kind >= 1 && kind <= 3 && (numbers.contains(n) || named.contains(index))) {
 						rs.removeGroup(k.src);
 						removed.add(index);
 						gone++;
@@ -157,7 +167,7 @@ final class ChartParts {
 					Matcher q = ChartNew.STREAM_NUMBER.matcher(p.substring(p.lastIndexOf('/') + 1));
 					if (q.find() && Integer.parseInt(q.group(2)) > n) above = true;
 				}
-				if (!above) ChartNew.moveAfterCharts(e, e.scope(), n + 1, -1);
+				if (!above && !SdkDefaults.on(e)) ChartNew.moveAfterCharts(e, e.scope(), n + 1, -1);
 			}
 		}
 		if (changeLine) e.change(e.label() + ": removed");
@@ -205,6 +215,11 @@ final class ChartParts {
 
 	/** Moves the group name references at index from or above by delta (returns null when nothing changed). */
 	static byte[] groupNameShift(byte[] own, int from, int delta, int tag) {
+		return groupNameMap(own, i -> i >= from ? i + delta : i, tag);
+	}
+
+	/** Gives each group name reference the index f maps it to (returns null when nothing changed). */
+	static byte[] groupNameMap(byte[] own, java.util.function.IntUnaryOperator f, int tag) {
 		byte[] b = null;
 		for (int[] at : Refs.names(own)) {
 			String s = Refs.text(own, at[0], at[1]);
@@ -213,10 +228,12 @@ final class ChartParts {
 			byte[] cur = b == null ? own : b;
 			if (q + 3 > cur.length || (cur[q] & 0xff) != 4) continue;
 			int idx = Bytes.u16(cur, q + 1);
-			if (idx < from || idx == 0xffff) continue;
+			if (idx == 0xffff) continue;
+			int to = f.applyAsInt(idx);
+			if (to == idx) continue;
 			if (b == null) b = Bytes.copy(own);
-			Bytes.put16(b, q + 1, idx + delta);
-			if (tag == 159 && b.length - 3 >= q + 3 && Bytes.u16(b, b.length - 3) == idx) Bytes.put16(b, b.length - 3, idx + delta);
+			Bytes.put16(b, q + 1, to);
+			if (tag == 159 && b.length - 3 >= q + 3 && Bytes.u16(b, b.length - 3) == idx) Bytes.put16(b, b.length - 3, to);
 		}
 		return b;
 	}

@@ -1,0 +1,5 @@
+[
+  {"add": "table:Recent", "kind": "command", "connection": "table:Orders", "values": {"CommandText": "SELECT Country, OrderDate FROM Orders",
+    "DataFields": [{"Name": "Country", "Type": "xsd:string", "Length": 42}, {"Name": "OrderDate", "Type": "xsd:dateTime"}]}},
+  {"set": "table:Recent", "values": {"CommandText": "SELECT Country, MAX(OrderDate) AS OrderDate FROM Orders GROUP BY Country"}}
+]

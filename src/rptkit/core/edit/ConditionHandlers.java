@@ -89,6 +89,24 @@ public final class ConditionHandlers {
 		}
 	}
 
+	/** The SDK's name and type code ([1] of the options) of a condition formula, by record and slot. */
+	static final Map<String, Object[]> SDK_NAMES = new java.util.HashMap<>();
+
+	static {
+		String[] t = {"253:0:Object_Visibility:16", "253:1:Hor_Alignment:3", "253:3:Keep_Object_Together:16", "253:4:Split_Adornment:16",
+				"253:5:Expand:16", "253:6:Tool_Tip_Text:17", "253:7:Hyperlink_Text:17", "253:10:Display_String:17", "237:0:Left_Line_Style:5",
+				"237:1:Right_Line_Style:5", "237:2:Top_Line_Style:5", "237:3:Bottom_Line_Style:5", "237:4:Tight_Horizontal:16",
+				"237:6:Drop_Shadow:16", "237:7:Fore_Color:1", "237:8:Back_Color:2", "257:0:Font_Color:1", "257:1:Font_Color:1f",
+				"257:2:Font_Color:20", "257:3:Font_Color:21", "257:4:Font_Color:22", "257:5:Font_Color:23", "241:0:Suppress_If_Duplicate:16",
+				"255:0:Section_Visibility:16", "255:1:Show_Area:16", "255:2:New_Page_Before:16", "255:3:New_Page_After:16",
+				"255:4:Keep_Area_Or_Section_Together:16", "255:5:Suppress_Blank_Section:16", "255:6:Reset_Page_N_After:16",
+				"255:7:Print_At_Bottom_Of_Page:16", "255:8:Underlay_Section:16", "255:9:Section_Back_Color:2"};
+		for (String x : t) {
+			String[] p = x.split(":");
+			SDK_NAMES.put(p[0] + ":" + p[1], new Object[] {p[2], Integer.parseInt(p[3], 16)});
+		}
+	}
+
 	public static void register(Registry r) {
 		r.objectProp(new Registry.ObjectProp() {
 			@Override public boolean claims(Report.Obj o, Path p) { return p.isCondition() && table(o, p) != null; }
@@ -178,9 +196,10 @@ public final class ConditionHandlers {
 		}
 		Checked c = check(scope, text, basic, s.type);
 		if (c.syntax != null) e.warn(e.label() + ": " + p + ": the formula has an error: " + c.syntax);
+		Object[] sdk = SdkDefaults.on(e) ? SDK_NAMES.getOrDefault(s.record + ":" + s.index, new Object[] {null, -1}) : null;
 		if (idx >= 0 && idx < scope.formulas.size()) {
 			Report.Formula f = scope.formulas.get(idx);
-			writeFormula(f.rec.src, null, text, basic, s.type, c, scope);
+			writeFormula(f.rec.src, null, text, basic, s.type, c, scope, sdk);
 			if (c.problem != null) e.doc.dropSavedData("Exception in formula '{@" + f.name + "}' at " + c.problem);
 			return;
 		}
@@ -198,9 +217,10 @@ public final class ConditionHandlers {
 		for (Rec k : block.kids) {
 			if (k.tag == 119) { last = k; template = k.src; }
 		}
-		String name = freeName(scope, s.hook);
+		String name = sdk != null && sdk[0] != null ? (String) sdk[0] : freeName(scope, s.hook);
 		Tslv.Record rec = template != null ? Records.copy(template) : fresh119();
-		writeFormula(rec, name, text, basic, s.type, c, scope);
+		writeFormula(rec, name, text, basic, s.type, c, scope, sdk);
+		if (sdk != null) e.doc.newConditions.add(rec);
 		if (c.problem != null) e.doc.dropSavedData("Exception in formula '{@" + name + "}' at " + c.problem);
 		int pos;
 		if (last != null) pos = rs.end(last.src) + 1;
@@ -254,6 +274,62 @@ public final class ConditionHandlers {
 			Bytes.put16(b, 4, Bytes.u16(b, 4) - 1);
 			fb.setOwn(lv, b);
 			fb.commit();
+		}
+	}
+
+	/** An object's records that hold condition slots, in the order the SDK collects their formulas. */
+	static List<Rec> holders(Report.Obj o) {
+		List<Rec> out = new ArrayList<>();
+		if (o == null) return out;
+		out.add(o.rec.kid(253));
+		out.add(o.rec.kid(257));
+		out.add(kid(o.rec.kid(234), 241));
+		out.add(o.rec.kid(237));
+		return out;
+	}
+
+	/**
+	 * The SDK changes an object (or a section's format) by replacing it: the condition formulas this session added to
+	 * it go to the end of the formula list, in the order of its slots (the ones the report had stay where they are).
+	 */
+	static void sdkOrder(Edit e, List<Rec> holders) throws EditError {
+		if (e.doc.newConditions.isEmpty() || e.doc.hasSavedRecords()) return;
+		Report scope = e.scope();
+		Rec block = scope.fieldBlock;
+		if (block == null) return;
+		List<Rec> fs = new ArrayList<>();
+		for (Rec k : block.kids) if (k.tag == 119) fs.add(k);
+		List<Integer> mine = new ArrayList<>();
+		for (Rec h : holders) {
+			if (h == null) continue;
+			byte[] own = new Layered(h.src).own(0);
+			for (int at : slotOffsets(own)) {
+				int idx = Bytes.u16(own, at + Bytes.strSize(own, at) + 1);
+				if (idx < fs.size() && e.doc.newConditions.contains(fs.get(idx).src) && !mine.contains(idx)) mine.add(idx);
+			}
+		}
+		if (mine.isEmpty() || fs.size() != scope.formulas.size()) return;
+		List<Integer> order = new ArrayList<>();
+		for (int i = 0; i < fs.size(); i++) if (!mine.contains(i)) order.add(i);
+		order.addAll(mine);
+		Map<String, int[]> moves = new java.util.HashMap<>();
+		for (int i = 0; i < order.size(); i++) if (order.get(i) != i) moves.put("@" + scope.formulas.get(order.get(i)).name + "\0" + order.get(i), new int[] {order.get(i), i});
+		if (moves.isEmpty()) return;
+		try {
+			Records rs = e.doc.contents(scope);
+			int end = rs.end(fs.get(fs.size() - 1).src) + 1;
+			Tslv.Record after = end < rs.list().size() ? rs.list().get(end) : null;
+			List<Tslv.Record> moved = new ArrayList<>();
+			for (int idx : mine) {
+				Tslv.Record src = fs.get(idx).src;
+				moved.addAll(new ArrayList<>(rs.list().subList(rs.indexOf(src), rs.end(src) + 1)));
+				rs.removeGroup(src);
+			}
+			rs.insert(after == null ? rs.list().size() : rs.indexOf(after), moved);
+			Refs.each(Refs.streams(e.doc, scope), (tag, own) -> Refs.renumber(own, moves, 1, tag));
+			e.doc.reload();
+		} catch (java.io.IOException x) {
+			throw new EditError(e.label() + ": " + x.getMessage());
 		}
 	}
 
@@ -361,34 +437,51 @@ public final class ConditionHandlers {
 
 	static final int[][] TYPE_113 = {{8, 2, 2}, {6, 8, 8}, {11, 255, 131070}};
 
-	/** Writes a condition formula record: name (when given), type, dependencies, text and options. */
-	static void writeFormula(Tslv.Record rec, String name, String text, boolean basic, int type, Checked c, Report scope) {
+	/**
+	 * Writes a condition formula record: name (when given), type, dependencies, text and options. sdk (designer files):
+	 * the SDK's type code, and the options say when it is evaluated, as a formula's do; a constant string has its length.
+	 */
+	static void writeFormula(Tslv.Record rec, String name, String text, boolean basic, int type, Checked c, Report scope, Object[] sdk) {
 		Layered l = new Layered(rec);
 		int l113 = l.level(113), l118 = l.level(118);
+		Fx.Compiled fc = sdk == null ? null : Fx.compile(scope, text, basic, FormulaChecker.Context.CONDITION);
+		if (fc != null && !fc.ok) fc = null;
+		List<Object[]> deps = c.deps;
+		if (fc != null) {
+			deps = fc.deps;
+			Fx.sdkDeps(scope, text, deps);
+		}
+		int[] t = TYPE_113[type].clone();
+		if (fc != null && type == S && fc.valueType == 11) { t[1] = fc.length; t[2] = fc.bytes; }
+		if (name == null && fc != null) l.setOwn(l113, Fx.type113(l.own(l113), t[0], t[1], t[2]));
 		if (name != null) {
-			int[] t = TYPE_113[type];
 			byte[] d = Bytes.cat(Bytes.str(name), new byte[] {(byte) t[0], (byte) (t[1] >> 8), (byte) t[1]}, Bytes.str(""),
 					new byte[] {(byte) (t[2] >>> 24), (byte) (t[2] >> 16), (byte) (t[2] >> 8), (byte) t[2]});
 			l.setOwn(l113, d);
 			l.setOwn(0, new byte[4]);
 		}
 		java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-		o.write(c.deps.size() >> 8);
-		o.write(c.deps.size());
-		for (Object[] d : c.deps) {
+		o.write(deps.size() >> 8);
+		o.write(deps.size());
+		for (Object[] d : deps) {
 			byte[] s = Bytes.str((String) d[0]);
 			o.write(s, 0, s.length);
 			o.write((Integer) d[1]);
 			o.write((Integer) d[2] >> 8);
 			o.write((Integer) d[2]);
 		}
-		byte[] t = Bytes.str(text);
-		o.write(t, 0, t.length);
+		byte[] tx = Bytes.str(text);
+		o.write(tx, 0, tx.length);
 		byte[] opt = new byte[20];
 		opt[0] = 6;
 		opt[1] = (byte) (type == 0 ? 0x16 : type == 2 ? 0x17 : 0x18);
-		if (!c.deps.isEmpty()) { opt[3] = 1; opt[11] = 1; }
-		if (c.typeOk) opt[7] = 1;
+		if (sdk != null) {
+			if ((Integer) sdk[1] >= 0) opt[1] = (byte) (int) (Integer) sdk[1];
+			if (fc != null) for (int i : new int[] {3, 5, 7, 9, 11}) opt[i] = fc.flags[i];
+		} else {
+			if (!c.deps.isEmpty()) { opt[3] = 1; opt[11] = 1; }
+			if (c.typeOk) opt[7] = 1;
+		}
 		if (basic) opt[16] = 1;
 		o.write(opt, 0, 20);
 		l.setOwn(l118, o.toByteArray());

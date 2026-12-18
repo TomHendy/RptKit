@@ -110,26 +110,17 @@ final class ChartNew {
 		return new EditError(e.label() + ": " + what + " is not possible on a new chart in RptKit (use the Crystal Reports designer)");
 	}
 
-	static final class Field {
-		NewObjects.FieldRef f;
-		String text; // as given
-	}
-
-	/** Adds the chart; the oracle checks the values before the section (probe b3 g_gh1_grp). */
-	static void add(Edit e, String secName, Map<String, Object> values) throws EditError {
-		Report r = e.scope();
-		// ---- the settings, checked before anything changes
-		String type = "Bar";
-		Object to = values.get("ChartStyle.Type");
+	/** The type and the subtype asked for (the subtype null when not given), checked as the runtime checks them. */
+	static String[] style(Edit e, Object to, Object so, String type, boolean added) throws EditError {
 		if (to != null) {
 			type = String.valueOf(to);
 			if (!TYPES.contains(type)) {
-				if (Arrays.asList(TYPE_LIST.split(", ")).contains(type)) throw runtime(e, "ChartStyle.Type " + type);
+				if (Arrays.asList(TYPE_LIST.split(", ")).contains(type))
+					throw added ? runtime(e, "ChartStyle.Type " + type) : new EditError(e.label() + ": ChartStyle.Type " + type + " is not possible in RptKit (use the Crystal Reports designer)");
 				throw new EditError(e.label() + ": " + type + " is not a ChartStyleType (" + TYPE_LIST + ")");
 			}
 		}
 		String sub = null;
-		Object so = values.get("ChartStyle.Subtype");
 		if (so != null) {
 			sub = String.valueOf(so);
 			if (!Arrays.asList(SUBTYPE_LIST.split(", ")).contains(sub))
@@ -140,6 +131,21 @@ final class ChartNew {
 			if (!of.equals(type) || of.equals("Stock"))
 				throw new EditError(e.label() + ": ChartStyle.Subtype: " + sub + " is a subtype of " + of + ", not of " + type);
 		}
+		return new String[] {type, sub};
+	}
+
+	static final class Field {
+		NewObjects.FieldRef f;
+		String text; // as given
+	}
+
+	/** Adds the chart; the oracle checks the values before the section (probe b3 g_gh1_grp). */
+	static void add(Edit e, String secName, Map<String, Object> values) throws EditError {
+		Report r = e.scope();
+		// ---- the settings, checked before anything changes
+		Object to = values.get("ChartStyle.Type"), so = values.get("ChartStyle.Subtype");
+		String[] style = style(e, to, so, "Bar", true);
+		String type = style[0], sub = style[1];
 		Object ct = values.get("ChartDefinition.ChartType");
 		boolean group = "Group".equals(ct);
 		if (ct != null && !"Detail".equals(ct) && !group) throw runtime(e, "ChartDefinition.ChartType " + ct);
@@ -441,12 +447,16 @@ final class ChartNew {
 	 * reads CurrentDate; verifier runs A_new_main 0040, A3 0029).
 	 */
 	static Tslv.Record order119(int n, NewObjects.FieldRef f, byte option9) {
+		return order119(orderName(n), f, option9);
+	}
+
+	static Tslv.Record order119(String name, NewObjects.FieldRef f, byte option9) {
 		Tslv.Record t = NewObjects.group(ChartTemplates.ORDER119).get(0);
 		Layered l = new Layered(t);
 		int l113 = l.level(113), l118 = l.level(118);
 		byte[] o113 = l.own(l113);
 		int sz = Bytes.strSize(o113, 0);
-		l.setOwn(l113, Bytes.cat(Bytes.str(orderName(n)), Arrays.copyOfRange(o113, sz, o113.length)));
+		l.setOwn(l113, Bytes.cat(Bytes.str(name), Arrays.copyOfRange(o113, sz, o113.length)));
 		byte[] o118 = l.own(l118);
 		// u16 count, the dependency (name, kind, index), the text, then the rest
 		int q = 2;
@@ -573,26 +583,37 @@ final class ChartNew {
 		Report r = e.scope();
 		rptkit.core.Report codec = e.doc.src.codec;
 		String storage = r.storage;
-		StringBuilder raw64 = new StringBuilder();
-		for (String x : ChartTemplates.CHART.get(type)) raw64.append(x);
-		byte[] z = Base64.getDecoder().decode(raw64.toString());
-		rptkit.core.Zlib.Inflated plain = rptkit.core.Zlib.inflate(z, 0, z.length);
+		byte[] plain = defaultTemplate(type);
 		byte[] iv = codec.contentsIv(storage);
 		if (plain == null || iv == null) throw new EditError(e.label() + ": the chart template does not decode");
 		// the stream is encrypted under its storage's Contents IV
-		byte[] raw = new rptkit.core.Crypto(rptkit.core.Crypto.MAIN).encrypt(iv, rptkit.core.Zlib.deflate(plain.data, 6));
+		byte[] raw = new rptkit.core.Crypto(rptkit.core.Crypto.MAIN).encrypt(iv, rptkit.core.Zlib.deflate(plain, 6));
 		rptkit.core.Report.Part np = codec.addPart(codec.cfb.addStream(storage, "CHART " + number + "l", raw));
 		if (np.segments.isEmpty() || np.segments.get(0).plain == null) throw new EditError(e.label() + ": the chart template does not decode");
 		Tf3 tf = Tf3.read(np.segments.get(0).plain);
 		applyOps(tf, ops);
 		if (noLegend) setValue(tf, "LOOK_BLEGENDWANTED", "0");
-		// the axes are swapped (probes b7): a pie or doughnut on one field or for each record; an XY scatter, bubble,
-		// gauge or funnel for each record; no other
-		boolean pie = type.equals("Pie") || type.equals("Doughnut");
-		boolean swap = pie ? nCond == 1 || each : each && Arrays.asList("XYScatter", "Bubble", "Gauge", "Funnel").contains(type);
-		setValue(tf, "DLOOK_BAXISSWAP", swap ? "1" : "0");
+		setValue(tf, "DLOOK_BAXISSWAP", swap(type, nCond, each) ? "1" : "0");
 		byte[] tb = tf.toBytes();
 		np.segments.get(0).plain = tb;
+	}
+
+	/** The type's default template, as the chart engine writes it; null when it does not decode. */
+	static byte[] defaultTemplate(String type) {
+		StringBuilder raw64 = new StringBuilder();
+		for (String x : ChartTemplates.CHART.get(type)) raw64.append(x);
+		byte[] z = Base64.getDecoder().decode(raw64.toString());
+		rptkit.core.Zlib.Inflated plain = rptkit.core.Zlib.inflate(z, 0, z.length);
+		return plain == null ? null : plain.data;
+	}
+
+	/**
+	 * Whether the axes are swapped (probes b7): a pie or doughnut on one field or for each record; an XY scatter,
+	 * bubble, gauge or funnel for each record; no other.
+	 */
+	static boolean swap(String type, int nCond, boolean each) {
+		if (type.equals("Pie") || type.equals("Doughnut")) return nCond == 1 || each;
+		return each && Arrays.asList("XYScatter", "Bubble", "Gauge", "Funnel").contains(type);
 	}
 
 	static final Pattern STREAM_NUMBER = Pattern.compile("^(\\S+) ([0-9]+)(l?)$");
@@ -624,7 +645,7 @@ final class ChartNew {
 			if (m.find() && BEFORE_CHARTS.contains(m.group(1))) last = Math.max(last, Integer.parseInt(m.group(2)));
 		}
 		int n = last + 1;
-		moveAfterCharts(e, r, n, 1);
+		if (!SdkDefaults.on(e)) moveAfterCharts(e, r, n, 1);
 		return n;
 	}
 

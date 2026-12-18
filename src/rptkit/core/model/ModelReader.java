@@ -901,6 +901,9 @@ public final class ModelReader {
 				}
 				if (k.tag == 5) r.page.noPrinter = true;
 			}
+			int[] size = rptkit.core.ReportSettings.pageSize(body, r.page.width, r.page.height);
+			r.page.width = size[0];
+			r.page.height = size[1];
 			// record 102 nested in the report body carries the margins
 			Rec rep102 = body; // the report body itself is a 102 record: [1..] four margins
 			Cur c = new Cur(rep102.body, rep102.own);
@@ -1760,6 +1763,7 @@ public final class ModelReader {
 
 		/** A summary is listed when a field object shows it (field reference kind 2). */
 		void markUsedSummaries() {
+			for (Report.Group g : r.groups) g.valueType = fieldValueType(g.field);
 			for (Section s : r.sections()) {
 				for (Obj o : s.objects) {
 					if (o.refKind == 2 && o.refIndex >= 0 && o.refIndex < r.summaries.size()) r.summaries.get(o.refIndex).used = true;
@@ -1769,14 +1773,14 @@ public final class ModelReader {
 					}
 					for (Obj p : o.parts) if (p.tag == 161 && p.refKind != 4) p.valueType = refValueType(p.refKind, p.refIndex, p.specialCode);
 					for (Paragraph p : o.paragraphs) {
-						for (Element e : p.elements) if (e.field != null) e.valueType = refValueType(e.refKind, e.refIndex, -1);
+						for (Element e : p.elements) {
+							if (e.field != null) e.valueType = refValueType(e.refKind, e.refIndex, -1);
+							if (e.field != null && e.refKind == 4) e.shown = groupNameForm(e.refIndex);
+						}
 					}
 				}
 			}
 		}
-
-		static final String[] DATE_CONDITIONS = {"daily", "weekly", "biweekly", "semimonthly", "monthly", "quarterly",
-				"semiannually", "annually", "by second", "by minute", "by hour", "by AMPM"};
 
 		/**
 		 * A group name field (kind 4): the index points into the 121 list, whose [1..2] is the
@@ -1784,17 +1788,21 @@ public final class ModelReader {
 		 * GroupName ({field}, "monthly"); its type is the group field's (probe e1). [P]
 		 */
 		void groupName(Obj o) {
-			if (o.refIndex < 0 || o.refIndex >= r.groupNames.size()) return;
-			int g = r.groupNames.get(o.refIndex).group;
-			if (g < 0 || g >= r.groups.size()) return;
+			String n = groupNameForm(o.refIndex);
+			if (n == null) return;
+			o.valueType = fieldValueType(r.groups.get(r.groupNames.get(o.refIndex).group).field);
+			o.dataSource = n;
+		}
+
+		String groupNameForm(int refIndex) {
+			if (refIndex < 0 || refIndex >= r.groupNames.size()) return null;
+			int g = r.groupNames.get(refIndex).group;
+			if (g < 0 || g >= r.groups.size()) return null;
 			Report.Group grp = r.groups.get(g);
 			String f = grp.field.startsWith("{") ? grp.field : "{" + grp.field + "}";
-			o.valueType = fieldValueType(grp.field);
-			// a date or date-time group always names its condition: "daily" is condition 0 (oracle: gdR, gn1)
-			boolean dated = grp.conditionKind != 0 || o.valueType == 9 || o.valueType == 15;
-			String cond = dated && grp.dateCondition >= 0 && grp.dateCondition < DATE_CONDITIONS.length
-					? ", \"" + DATE_CONDITIONS[grp.dateCondition] + "\"" : "";
-			o.dataSource = "GroupName (" + f + cond + ")";
+			// a date, time or date-time group always names its condition: "daily" is condition 0 (oracle: gdR, gn1)
+			int c = Report.Group.condition(fieldValueType(grp.field), grp.conditionKind, grp.dateCondition);
+			return "GroupName (" + f + (c < 0 ? "" : ", \"" + Report.Group.CONDITIONS[c] + "\"") + ")";
 		}
 
 		/** The value type of a field named as records store it ("Table.Field", "@f", "?p"). */
