@@ -220,7 +220,7 @@ Paths seen most often:
 | Part | Common paths |
 |---|---|
 | any object | `Left`, `Top`, `Width`, `Height`, `Name` (renames it), `Section` (moves it, see below), `Format.EnableSuppress`, `Format.EnableCanGrow`, `Format.EnableKeepTogether`, `Format.HorizontalAlignment` (`Left`, `HorizontalCenter`, `Right`, `Justified`), `Format.ToolTipText`, `Format.HyperlinkType`, `Format.HyperlinkText`, `Border.TopLineStyle` (and `Bottom`, `Left`, `Right`: `NoLine`, `Single`, `Double`, `Dashed`, `Dotted`), `Border.BorderColor`, `Border.BackgroundColor`, `Border.HasDropShadow`, `Format.TextRotationAngle` (`Rotate0`, `Rotate90`, `Rotate270`), and the condition formulas `Format.ConditionFormulas[...]`, `Border.ConditionFormulas[...]` |
-| text and field objects | `FontColor.Color`, `FontColor.Font.Name`, `FontColor.Font.Size`, `FontColor.Font.Bold`, `FontColor.Font.Italic`, `FontColor.Font.Underline` |
+| text and field objects | `FontColor.Color`, `FontColor.Font.Name`, `FontColor.Font.Size`, `FontColor.Font.Bold`, `FontColor.Font.Italic`, `FontColor.Font.Underline`. On a text object they change every paragraph and element; `inspect` shows the first element's |
 | text object | `Text` (all of it, as plain lines), `Paragraphs` (all of it, with formatting: see [Text objects](#text-objects)), `Paragraphs[i].ParagraphElements[j].Text`, `Paragraphs[i].FontColor.Font.*`, `Paragraphs[i].Alignment`, `Paragraphs[i].IndentAndSpacingFormat.*` |
 | picture | `PictureFormat.LeftCropping`, `.TopCropping`, `.RightCropping`, `.BottomCropping`, `GraphicLocationFormula` (see [Pictures and subreports](#pictures-and-subreports)) |
 | subreport object | `EnableOnDemand`, `OnDemandCaption`, `SuppressBlankSubreport`. Its links are `subreportlink:<subreport>/<n>`. |
@@ -325,15 +325,16 @@ Set one with `<path>.ConditionFormulas[<name>]`. The value is the formula's text
 
 | Where | Names |
 |---|---|
-| any object, `Format.ConditionFormulas` | `EnableSuppress`, `EnableKeepTogether`, `EnableCloseAtPageBreak`, `HorizontalAlignment`, `EnableCanGrow`, `ToolTipText`, `Rotation`, `Hyperlink`, `CssClass` |
+| any object, `Format.ConditionFormulas` | `EnableSuppress`, `EnableKeepTogether`, `EnableCloseAtPageBreak`, `HorizontalAlignment`, `EnableCanGrow`, `ToolTipText`, `Rotation`, `Hyperlink`, `CssClass`, `DeltaX`, `DeltaWidth` |
 | any object, `Border.ConditionFormulas` | `BackgroundColor`, `BorderColor`, `LeftLineStyle`, `RightLineStyle`, `TopLineStyle`, `BottomLineStyle`, `HasDropShadow`, `TightHorizontal` |
-| any object, `ReplacementConditionFormulas` | `LeftPosition`, `Width` |
 | text and field objects, `FontColor.ConditionFormulas` | `Color`, `Name`, `Size`, `Style`, `Strikeout`, `Underline` |
 | field object, `FieldFormat.CommonFormat.ConditionFormulas` | `DisplayString`, `SuppressIfDuplicated`, `UseSystemDefault` |
 | field object, `FieldFormat.NumericFormat.ConditionFormulas` (and `DateFormat`, `TimeFormat`, `DateTimeFormat`, `BooleanFormat`, `StringFormat`) | `NDecimalPlaces`, `RoundingFormat`, `CurrencySymbol`, ... |
 | subreport object, `SubreportObjectConditionFormulas` | `OnDemandCaption`, `PreviewTabCaption` |
 | section and area, `Format.ConditionFormulas` | `EnableSuppress`, `EnableNewPageBefore`, `EnableNewPageAfter`, `EnableKeepTogether`, `EnablePrintAtBottomOfPage`, `EnableResetPageNumberAfter`, `EnableUnderlaySection`, `EnableSuppressIfBlank`, `EnableHideForDrillDown`, `BackgroundColor`, `CssClass` |
 | group sort, `ConditionFormulas` | `Count` |
+
+`DeltaX` and `DeltaWidth` are the formulas behind the x+2 buttons of the designer's Size and Position: a number of twips added to the object's `Left` and to its `Width` when it is drawn, so `0` leaves it where it is. They are the .NET SDK's `DeltaX` and `DeltaWidth`.
 
 A wrong name is an error that lists the names that place has. A formula that does not compile is kept, with a warning. (A formula that uses a formatting-only function, such as `CurrentFieldValue` or `DefaultAttribute`, is not checked.)
 

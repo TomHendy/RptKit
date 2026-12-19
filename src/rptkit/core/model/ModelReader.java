@@ -79,7 +79,7 @@ public final class ModelReader {
 			"EnableKeepTogether", "EnableSuppressIfBlank", "EnableResetPageNumberAfter", "EnablePrintAtBottomOfPage",
 			"EnableUnderlaySection", "BackgroundColor", null, null, null, null};
 	static final String[] OBJECT_FORMULAS = {"EnableSuppress", "HorizontalAlignment", null, "EnableKeepTogether",
-			"EnableCloseAtPageBreak", "EnableCanGrow", "ToolTipText", "Hyperlink", null, "CssClass", "DisplayString", null, null, null};
+			"EnableCloseAtPageBreak", "EnableCanGrow", "ToolTipText", "Hyperlink", null, "CssClass", "DisplayString", "DeltaX", "DeltaWidth", null};
 	static final String[] BORDER_FORMULAS = {"LeftLineStyle", "RightLineStyle", "TopLineStyle", "BottomLineStyle",
 			"TightHorizontal", null, "HasDropShadow", "BorderColor", "BackgroundColor", null, null};
 	static final String[] COMMON_FORMULAS = {"SuppressIfDuplicated"}; // 241 slot 0 (oracle L2 cf_25)
