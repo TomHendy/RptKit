@@ -59,6 +59,8 @@ public final class ConditionHandlers {
 		OBJECT.put("Rotation", new Slot(253, -1, null, -1));
 		OBJECT.put("Hyperlink", new Slot(253, 7, "hyperlinkText", S));
 		OBJECT.put("CssClass", new Slot(253, 9, "styleSheetText", S));
+		OBJECT.put("DeltaX", new Slot(253, 11, "deltaX", N));
+		OBJECT.put("DeltaWidth", new Slot(253, 12, "deltaWidth", N));
 		BORDER.put("BackgroundColor", new Slot(237, 8, "backColour", N));
 		BORDER.put("BorderColor", new Slot(237, 7, "foreColour", N));
 		BORDER.put("LeftLineStyle", new Slot(237, 0, "leftLineStyle", N));
@@ -94,7 +96,7 @@ public final class ConditionHandlers {
 
 	static {
 		String[] t = {"253:0:Object_Visibility:16", "253:1:Hor_Alignment:3", "253:3:Keep_Object_Together:16", "253:4:Split_Adornment:16",
-				"253:5:Expand:16", "253:6:Tool_Tip_Text:17", "253:7:Hyperlink_Text:17", "253:10:Display_String:17", "237:0:Left_Line_Style:5",
+				"253:5:Expand:16", "253:6:Tool_Tip_Text:17", "253:7:Hyperlink_Text:17", "253:10:Display_String:17", "253:11:DeltaX_Value_Formula:18", "253:12:DeltaWidth_Value_Formula:18", "237:0:Left_Line_Style:5",
 				"237:1:Right_Line_Style:5", "237:2:Top_Line_Style:5", "237:3:Bottom_Line_Style:5", "237:4:Tight_Horizontal:16",
 				"237:6:Drop_Shadow:16", "237:7:Fore_Color:1", "237:8:Back_Color:2", "257:0:Font_Color:1", "257:1:Font_Color:1f",
 				"257:2:Font_Color:20", "257:3:Font_Color:21", "257:4:Font_Color:22", "257:5:Font_Color:23", "241:0:Suppress_If_Duplicate:16",

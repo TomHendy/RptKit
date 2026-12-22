@@ -484,10 +484,10 @@ public final class ObjectHandlers {
 		Tslv.Record own = Parts.kid(o.rec, 257);
 		if (own != null) out.add(own);
 		else {
-			// a text object's font is its first element's (oracle: the other elements keep theirs)
+			// every element, as the designer formats a whole text object (the SDK's own FontColor changes only the first)
 			for (Rec p : o.rec.kids(192)) for (Rec el : p.kids) {
 				Tslv.Record f = Parts.kid(el, 257);
-				if (f != null && out.isEmpty()) out.add(f);
+				if (f != null) out.add(f);
 			}
 		}
 		return out;
